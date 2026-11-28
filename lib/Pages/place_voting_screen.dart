@@ -116,12 +116,14 @@ class _PlaceVotingScreenState
         ...appPlaces,
         ...userPlaces,
       ];
-
+      
+      debugPrint('Before saving places');
       // Save the same list for this gathering.
       await placeRepository.savePlacesForGathering(
         gatheringId,
         allPlaces,
       );
+      debugPrint('After saving places');
 
       if (!mounted) return;
 
