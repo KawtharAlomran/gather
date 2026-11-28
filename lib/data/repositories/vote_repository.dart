@@ -132,9 +132,51 @@ class VoteRepository {
     if (targetType == 'datetime' && data['votingEnded'] == true) {
       throw StateError('Date voting has ended.');
     }
+    if (targetType == 'place' && data['status'] == 'confirmed') {
+      throw StateError('Place voting has ended.');
+    }
     if (targetType == 'place' && data['votingEnded'] != true) {
       throw StateError('Place voting starts after date voting ends.');
     }
+  }
+
+  Future<void> endPlaceVoting(String gatheringId) async {
+    final ref = _firestore.collection('gatherings').doc(gatheringId);
+    await _firestore.runTransaction((transaction) async {
+      final data = (await transaction.get(ref)).data();
+      if (data == null || data['creatorId'] != _auth.currentUser?.uid) {
+        throw StateError('Only the inviter can end place voting.');
+      }
+      if (data['status'] == 'confirmed') return;
+      if (data['votingEnded'] != true || data['selectedDate'] == null ||
+          !['Morning', 'Afternoon', 'Evening'].contains(data['selectedTimePeriod'])) {
+        throw StateError('Date and time must be finalized first.');
+      }
+      final counts = <String, int>{};
+      final names = <String, String>{};
+      for (final uid in List<String>.from(data['participantIds'] ?? []).toSet()) {
+        final vote = (await transaction.get(_firestore.collection('votes').doc('${gatheringId}_${uid}_place'))).data();
+        if (vote == null || vote['userId'] != uid || vote['gatheringId'] != gatheringId || vote['targetType'] != 'place') continue;
+        final id = vote['targetId'];
+        if (id is! String || id.isEmpty || id.contains('/')) continue;
+        final place = (await transaction.get(ref.collection('places').doc(id))).data();
+        if (place == null || place['name'] is! String) continue;
+        names[id] = place['name'] as String;
+        counts.update(id, (n) => n + 1, ifAbsent: () => 1);
+      }
+      if (counts.isEmpty) throw StateError('At least one valid place vote is needed.');
+      final ranked = counts.keys.toList()..sort((a, b) {
+        final byCount = counts[b]!.compareTo(counts[a]!);
+        return byCount == 0 ? a.compareTo(b) : byCount;
+      });
+      transaction.update(ref, {
+        'place': names[ranked.first],
+        'selectedPlaceId': ranked.first,
+        'dateTime': data['selectedDate'],
+        'status': 'confirmed',
+        'placeVotingEndedAt': FieldValue.serverTimestamp(),
+      });
+    });
   }
 
   // Counts how many votes each option received.

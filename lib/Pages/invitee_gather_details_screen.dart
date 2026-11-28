@@ -3,6 +3,7 @@
 // view attendance, and leave the gathering.
 
 import 'dart:async';
+import 'time_preference_screen.dart';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -46,7 +47,7 @@ class InviteeGatheringPage extends StatefulWidget {
 class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
   final _repository = VoteRepository();
   late Stream<List<Vote>> _votes;
-  late Future<List<DateOptionModel>> _dateOptions;
+  late Stream<List<DateOptionModel>> _dateOptions;
   String? _selectedOptionId;
   bool _hasDraft = false;
   bool _saving = false;
@@ -59,7 +60,7 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
   void initState() {
     super.initState();
     _gathering = widget.gathering;
-    _dateOptions = loadDateOptions(widget.gathering);
+    _dateOptions = watchDateOptions(widget.gathering);
     _votes = _repository.watchVotes(
       widget.gathering.id,
       targetType: 'datetime',
@@ -72,10 +73,14 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
           (snapshot) {
             if (!mounted || !snapshot.exists) return;
             setState(() {
+              final previous = _gathering;
               _gathering = GatheringModel.fromJson({
                 ...snapshot.data()!,
                 'id': snapshot.id,
               });
+              if (previous.participantIds.join(',') != _gathering.participantIds.join(',')) {
+                _dateOptions = watchDateOptions(_gathering);
+              }
               final uid = FirebaseAuth.instance.currentUser?.uid;
               _excluded =
                   uid == null || !_gathering.participantIds.contains(uid);
@@ -143,8 +148,8 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
   }
 
   Widget _buildVoting(GatheringModel gathering) {
-    return FutureBuilder<List<DateOptionModel>>(
-      future: _dateOptions,
+    return StreamBuilder<List<DateOptionModel>>(
+      stream: _dateOptions,
       builder: (context, dates) {
         if (dates.hasError)
           return Text('Could not load date preferences: ${dates.error}');
@@ -196,7 +201,7 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
                         _hasDraft = true;
                       });
                   },
-                  onSave: enabled && selected != null
+                  onSave: enabled && selected != null && validIds.contains(selected)
                       ? () => _saveVote(selected)
                       : null,
                 ),
@@ -211,6 +216,12 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
         );
       },
     );
+  }
+
+  Future<void> _editPreferences() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) =>
+      TimePreferenceScreen.fromGatheringModel(gathering: _gathering, returnToDetails: true)));
+    if (!mounted) return;
   }
 
   Future<void> _leave() async {
@@ -318,6 +329,9 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
                         ],
                       ),
                     ),
+                  if (!gathering.votingEnded && isPlanning)
+                    OutlinedButton(onPressed: _editPreferences, child: const Text('Set Preferences')),
+                  if (!isPlanning && gathering.place != null) Text(gathering.place!),
                   if (isPlanning &&
                       gathering.votingEnded &&
                       gathering.selectedDate != null) ...[

@@ -38,6 +38,9 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
   List<Place> places = [];
   String? votedPlaceId;
   bool _savingPlaceVote = false;
+  bool _endingPlaceVoting = false;
+  bool _isCreator = false;
+  bool _closed = false;
 
   String? get userId => FirebaseAuth.instance.currentUser?.uid;
 
@@ -63,6 +66,8 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
           .get();
       final accessData = access.data();
       if (accessData == null) throw StateError('Gathering not found.');
+      _isCreator = accessData['creatorId'] == userId;
+      _closed = accessData['status'] == 'confirmed';
       if (!(List<String>.from(accessData['participantIds'] ?? []))
           .contains(userId)) {
         throw StateError('You are no longer participating in this gathering.');
@@ -77,10 +82,19 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
 
       final hasAppPlaces = loadedPlaces.any((place) => place.source == 'app');
 
-      if (!hasAppPlaces) {
-        final participantIds = List<String>.from(
-          accessData['participantIds'] ?? [],
-        );
+      if (!hasAppPlaces && !_closed) {
+        final document = await FirebaseFirestore.instance
+            .collection('gatherings')
+            .doc(gatheringId)
+            .get();
+
+        final data = document.data();
+
+        if (data == null) {
+          throw Exception('Gathering not found.');
+        }
+
+        final participantIds = List<String>.from(data['participantIds'] ?? []);
 
         // Load user-suggested places.
         final userSuggestedPlaces = await _loadUserSuggestedPlaces(
@@ -89,8 +103,7 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
 
         // Find the group center.
         final locations = await preferenceRepository.getParticipantLocations(
-          participantIds,
-          gatheringId: gatheringId,
+          participantIds, gatheringId: gatheringId,
         );
 
         if (locations.isEmpty) {
@@ -132,6 +145,10 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
       setState(() {
         places = loadedPlaces;
         isLoading = false;
+
+        if (places.isEmpty) {
+          errorMessage = 'No places found.';
+        }
       });
     } catch (error) {
       debugPrint('Error loading places: $error');
@@ -152,8 +169,7 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
 
     for (final userId in participantIds) {
       final document = await FirebaseFirestore.instance
-          .collection('gatherings')
-          .doc(gatheringId)
+          .collection('gatherings').doc(gatheringId)
           .collection('preferences')
           .doc(userId)
           .get();
@@ -192,7 +208,7 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
   }
 
   Future<void> vote(String placeId) async {
-    if (_savingPlaceVote) return;
+    if (_savingPlaceVote || _closed || _endingPlaceVoting) return;
     final currentUserId = userId;
 
     if (currentUserId == null) {
@@ -253,6 +269,25 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
     }
   }
 
+  Future<void> _endPlaceVoting() async {
+    final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: const Text('End place voting?'),
+      content: const Text('The winning place will be saved and the gathering confirmed. All current participants remain included.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('End Voting'))],
+    ));
+    if (confirmed != true || !mounted || _endingPlaceVoting) return;
+    setState(() => _endingPlaceVoting = true);
+    try {
+      await voteRepository.endPlaceVoting(gatheringId);
+      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    } finally {
+      if (mounted) setState(() => _endingPlaceVoting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -261,6 +296,12 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
           'Place Voting',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
+        actions: [if (_isCreator && !_closed)
+          PopupMenuButton<String>(
+            enabled: !isLoading && !_savingPlaceVote && !_endingPlaceVoting,
+            onSelected: (_) => _endPlaceVoting(),
+            itemBuilder: (_) => const [PopupMenuItem(value: 'end', child: Text('End Voting'))],
+          )],
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.of(context).pop(),
@@ -387,7 +428,7 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
               text: isVoted ? 'Voted' : 'Vote',
               fullWidth: false,
               backgroundColor: isVoted ? colors.primary : colors.secondary,
-              onPressed: _savingPlaceVote ? null : () => vote(place.placeId),
+              onPressed: _savingPlaceVote || _closed || _endingPlaceVoting ? null : () => vote(place.placeId),
             ),
           ),
         ],

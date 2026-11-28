@@ -62,12 +62,12 @@ class _HomePageState extends State<HomePage> {
   int _planningProgress(
     GatheringModel gathering,
     QuerySnapshot<Map<String, dynamic>> votes,
-    QuerySnapshot<Map<String, dynamic>> invitations,
+    QuerySnapshot<Map<String, dynamic>>? invitations,
   ) {
     final participants = (_participantIds[gathering.id] ?? []).toSet();
     final expectedParticipants = {
       ...participants,
-      if (!gathering.votingEnded) ...invitations.docs
+      if (!gathering.votingEnded && invitations != null) ...invitations.docs
           .map((doc) => doc.data()['inviteeId'])
           .whereType<String>()
           .where((id) => id.trim().isNotEmpty),
@@ -409,6 +409,14 @@ class _HomePageState extends State<HomePage> {
                                           }
                                           if (!votes.hasData) {
                                             return const LinearProgressIndicator();
+                                          }
+                                          if (gathering.votingEnded || gathering.creatorId != userId) {
+                                            final progress = _planningProgress(gathering, votes.data!, null);
+                                            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                              Text('${gathering.votingEnded ? 'Place voting' : 'Date & time voting'} · $progress%'),
+                                              const SizedBox(height: 5),
+                                              LinearProgressIndicator(value: progress / 100),
+                                            ]);
                                           }
                                           return StreamBuilder<
                                             QuerySnapshot<Map<String, dynamic>>

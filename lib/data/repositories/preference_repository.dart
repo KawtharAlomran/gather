@@ -141,3 +141,8 @@ Future<List<DateOptionModel>> loadDateOptions(GatheringModel gathering) async {
     return result == 0 ? a.id.compareTo(b.id) : result;
   });
 }
+
+Stream<List<DateOptionModel>> watchDateOptions(GatheringModel gathering) {
+  return FirebaseFirestore.instance.collection('gatherings').doc(gathering.id)
+      .collection('preferences').snapshots().asyncMap((_) => loadDateOptions(gathering));
+}

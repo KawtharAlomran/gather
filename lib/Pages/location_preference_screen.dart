@@ -16,6 +16,7 @@ import 'package:gather/models/gathering_model.dart';
 class LocationPreferenceScreen extends StatefulWidget {
   final Gathering gathering; // The gathering for which to set preferences
 
+  final bool returnToDetails;
   final List<DateTime> selectedDates;
   final Map<DateTime, String> selectedTimes;
   final List<String> selectedActivities;
@@ -23,6 +24,7 @@ class LocationPreferenceScreen extends StatefulWidget {
   const LocationPreferenceScreen({
     super.key,
     required this.gathering,
+    this.returnToDetails = false,
     required this.selectedDates,
     required this.selectedTimes,
     required this.selectedActivities,
@@ -86,8 +88,23 @@ class _LocationPreferenceScreenState
     super.initState();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      getUserLocation();
+      _restoreLocation();
     });
+  }
+
+  Future<void> _restoreLocation() async {
+    final saved = await FirebasePreferenceRepository().getMyPreferences(gatheringId: widget.gathering.id);
+    if (!mounted) return;
+    if (saved == null || saved.latitude == null || saved.longitude == null) {
+      await getUserLocation();
+      return;
+    }
+    setState(() {
+      selectedLocation = LatLng(saved.latitude!, saved.longitude!);
+      locationName = saved.location;
+      suggestedLocations.addAll(saved.suggestedLocations);
+    });
+    mapController.move(selectedLocation, 15);
   }
 
   // Dispose of the controllers when the widget is removed from the widget tree
@@ -343,7 +360,12 @@ class _LocationPreferenceScreenState
       longitude: selectedLocation.longitude,
     );
 
-    await repository.savePreferences(preferences, gatheringId: widget.gathering.id);
+    try {
+      await repository.savePreferences(preferences, gatheringId: widget.gathering.id);
+    } catch (error) {
+      if (mounted) AppMessage.show(context, message: 'Could not save preferences: $error', type: MessageType.error);
+      return;
+    }
 
     if (!mounted) return;
     // Show a success message to the user
@@ -357,6 +379,10 @@ class _LocationPreferenceScreenState
 
     if (!mounted) return;
 
+    if (widget.returnToDetails) {
+      Navigator.pop(context, true);
+      return;
+    }
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(

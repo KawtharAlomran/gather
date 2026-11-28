@@ -10,18 +10,22 @@ import '../models/gathering_model.dart';
 
 class TimePreferenceScreen extends StatefulWidget {
   final Gathering gathering;
+  final bool returnToDetails;
 
   const TimePreferenceScreen({
     super.key,
     required this.gathering,
+    this.returnToDetails = false,
   });
 
   factory TimePreferenceScreen.fromGatheringModel({
   Key? key,
   required GatheringModel gathering,
+  bool returnToDetails = false,
   }) {
   return TimePreferenceScreen(
     key: key,
+    returnToDetails: returnToDetails,
       gathering: Gathering(
         id: gathering.id,
         title: gathering.title,
@@ -259,14 +263,15 @@ class _TimePreferenceScreenState
 
               AppButton(
                 text: 'Next',
-                onPressed: selectedDates.isEmpty
+                onPressed: isLoading || selectedDates.isEmpty
                     ? null
-                    : () {
-                        Navigator.push(
+                    : () async {
+                        final saved = await Navigator.push<bool>(
                           context,
                           MaterialPageRoute(
                             builder: (_) => LocationPreferenceScreen(
                               gathering: widget.gathering,
+                              returnToDetails: widget.returnToDetails,
                               selectedDates: selectedDates.toList(),
                               selectedTimes: selectedTimes,
                               selectedActivities:
@@ -274,6 +279,7 @@ class _TimePreferenceScreenState
                             ),
                           ),
                         );
+                        if (saved == true && mounted && widget.returnToDetails) Navigator.pop(context, true);
                       },
               ),
             ],

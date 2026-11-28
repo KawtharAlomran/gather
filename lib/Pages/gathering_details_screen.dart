@@ -3,6 +3,7 @@
 // and update gathering preferences.
 
 import 'dart:async';
+import 'time_preference_screen.dart';
 
 import 'package:flutter/material.dart';
 
@@ -59,7 +60,7 @@ class _CreatorGatheringPageState extends State<CreatorGatheringPage> {
 
   final _voteRepository = VoteRepository();
   late Stream<List<Vote>> _votes;
-  late Future<List<DateOptionModel>> _dateOptions;
+  late Stream<List<DateOptionModel>> _dateOptions;
   bool _savingVote = false;
   bool _endingVoting = false;
   late GatheringModel _gathering;
@@ -85,10 +86,16 @@ class _CreatorGatheringPageState extends State<CreatorGatheringPage> {
           (snapshot) {
             if (!mounted || !snapshot.exists) return;
             setState(
-              () => _gathering = GatheringModel.fromJson({
+              () {
+              final previous = _gathering;
+              _gathering = GatheringModel.fromJson({
                 ...snapshot.data()!,
                 'id': snapshot.id,
-              }),
+              });
+              if (previous.participantIds.join(',') != _gathering.participantIds.join(',')) {
+                _dateOptions = watchDateOptions(_gathering);
+              }
+              },
             );
           },
           onError: (Object error) {
@@ -104,7 +111,7 @@ class _CreatorGatheringPageState extends State<CreatorGatheringPage> {
   }
 
   void _subscribeVotes() {
-    _dateOptions = loadDateOptions(widget.gathering);
+    _dateOptions = watchDateOptions(widget.gathering);
     _votes = _voteRepository.watchVotes(
       widget.gathering.id,
       targetType: 'datetime',
@@ -122,8 +129,8 @@ class _CreatorGatheringPageState extends State<CreatorGatheringPage> {
     }
 
     final document = await FirebaseFirestore.instance
-        .collection('preferences')
-        .doc(user.uid)
+        .collection('gatherings').doc(_gathering.id)
+        .collection('preferences').doc(user.uid)
         .get();
 
     if (!mounted) return;
@@ -162,7 +169,7 @@ class _CreatorGatheringPageState extends State<CreatorGatheringPage> {
         type: MessageType.error,
       );
 
-      widget.onUpdatePreferences();
+      _editPreferences();
       return;
     }
 
@@ -205,6 +212,13 @@ class _CreatorGatheringPageState extends State<CreatorGatheringPage> {
         _savingVote ||
         (_gathering.votingEnded && _gathering.selectedDate != null))
       return;
+    final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: const Text('End date and time voting?'),
+      content: const Text('The winning date and time will be saved. Invitees who have not voted will be excluded.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('End Voting'))],
+    ));
+    if (confirmed != true || !mounted || _endingVoting) return;
     setState(() => _endingVoting = true);
     try {
       final updated = await DateVotingRepository().endVoting(_gathering.id);
@@ -226,6 +240,13 @@ class _CreatorGatheringPageState extends State<CreatorGatheringPage> {
     } finally {
       if (mounted) setState(() => _endingVoting = false);
     }
+  }
+
+  Future<void> _editPreferences() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) =>
+      TimePreferenceScreen.fromGatheringModel(gathering: _gathering, returnToDetails: true)));
+    if (!mounted) return;
+    await _checkPreferences();
   }
 
   Future<void> _leave() async {
@@ -290,8 +311,8 @@ class _CreatorGatheringPageState extends State<CreatorGatheringPage> {
                     SelectedDateTimeCard(gathering: gathering)
                   else
                     AppCard(
-                      child: FutureBuilder<List<DateOptionModel>>(
-                        future: _dateOptions,
+                      child: StreamBuilder<List<DateOptionModel>>(
+                        stream: _dateOptions,
                         builder: (context, dates) {
                           if (dates.hasError)
                             return Text(
@@ -398,17 +419,15 @@ class _CreatorGatheringPageState extends State<CreatorGatheringPage> {
                                     const Text(
                                       'At least one date vote is needed to end voting.',
                                     ),
-                                  AppButton(
-                                    text: _endingVoting
-                                        ? 'Ending voting...'
-                                        : 'End Voting',
-                                    onPressed:
-                                        options.isEmpty ||
-                                            total == 0 ||
-                                            _savingVote ||
-                                            _endingVoting
-                                        ? null
-                                        : _endVoting,
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: PopupMenuButton<String>(
+                                      enabled: total > 0 && !_savingVote && !_endingVoting,
+                                      onSelected: (_) => _endVoting(),
+                                      itemBuilder: (_) => const [
+                                        PopupMenuItem(value: 'end', child: Text('End Voting')),
+                                      ],
+                                    ),
                                   ),
                                 ],
                               );
@@ -418,16 +437,18 @@ class _CreatorGatheringPageState extends State<CreatorGatheringPage> {
                       ),
                     ),
                   const SizedBox(height: 22),
-                  if (gathering.votingEnded && gathering.selectedDate != null)
+                  if (gathering.status == 'confirmed')
+                    Text(gathering.place ?? 'Place not specified')
+                  else if (gathering.votingEnded && gathering.selectedDate != null)
                     AppButton(
                       text: 'Place voting',
                       onPressed: widget.onPlaceVoting,
                     )
                   else if (gathering.status != 'confirmed' &&
                       gathering.dateTime == null)
-                    AppButton(
-                      text: 'Update My Preferences',
-                      onPressed: widget.onUpdatePreferences,
+                    OutlinedButton(
+                      onPressed: _editPreferences,
+                      child: const Text('Set Preferences'),
                     ),
                 ],
               ),
