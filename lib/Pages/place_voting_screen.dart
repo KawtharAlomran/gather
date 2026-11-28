@@ -122,23 +122,28 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
         } catch (error) {
           debugPrint('First map server failed: $error');
 
-          try {
-            appPlaces = await searchRepository.searchNearbyPlacesFromBackup(
-              latitude: center['latitude']!,
-              longitude: center['longitude']!,
-            );
-          } catch (backupError) {
-            throw Exception(
-              'Could not find nearby places from participant locations.',
-            );
-          }
-        }
-
-        // Keep user suggestions and add app recommendations.
-        loadedPlaces = [...loadedPlaces, ...userSuggestedPlaces, ...appPlaces];
-
-        await placeRepository.savePlacesForGathering(gatheringId, loadedPlaces);
+        appPlaces =
+            await searchRepository.searchNearbyPlacesFromBackup(
+          latitude: center['latitude']!,
+          longitude: center['longitude']!,
+        );
       }
+
+      // Get places suggested by users.
+      final userPlaces =
+          await _loadUserSuggestedPlaces(participantIds);
+
+      // Combine both lists.
+      final allPlaces = [
+        ...appPlaces,
+        ...userPlaces,
+      ];
+
+      // Save the same list for this gathering.
+      await placeRepository.savePlacesForGathering(
+        gatheringId,
+        allPlaces,
+      );
 
       if (!mounted) return;
 
