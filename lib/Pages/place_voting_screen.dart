@@ -1,3 +1,4 @@
+import '../data/repositories/date_voting_result.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -83,8 +84,18 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
       final hasAppPlaces = loadedPlaces.any((place) => place.source == 'app');
 
       if (!hasAppPlaces && !_closed) {
-        final participantIds =
-            List<String>.from(accessData['participantIds'] ?? []);
+        final document = await FirebaseFirestore.instance
+            .collection('gatherings')
+            .doc(gatheringId)
+            .get();
+
+        final data = document.data();
+
+        if (data == null) {
+          throw Exception('Gathering not found.');
+        }
+
+        final participantIds = List<String>.from(data['participantIds'] ?? []);
 
         // Load user-suggested places.
         final userSuggestedPlaces = await _loadUserSuggestedPlaces(
@@ -118,23 +129,16 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
               longitude: center['longitude']!,
             );
           } catch (backupError) {
-            debugPrint('Backup map server failed: $backupError');
             throw Exception(
               'Could not find nearby places from participant locations.',
             );
           }
         }
 
-        loadedPlaces = [
-          ...loadedPlaces,
-          ...userSuggestedPlaces,
-          ...appPlaces,
-        ];
+        // Keep user suggestions and add app recommendations.
+        loadedPlaces = [...loadedPlaces, ...userSuggestedPlaces, ...appPlaces];
 
-        await placeRepository.savePlacesForGathering(
-          gatheringId,
-          loadedPlaces,
-        );
+        await placeRepository.savePlacesForGathering(gatheringId, loadedPlaces);
       }
 
       if (!mounted) return;
@@ -266,6 +270,24 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
     }
   }
 
+  Future<T> _resolveTie<T>(Future<T> Function(String?) finish) async {
+    String? choice;
+    while (true) {
+      try {
+        return await finish(choice);
+      } on VotingTie catch (tie) {
+        if (!mounted) rethrow;
+        choice = await showDialog<String>(context: context, builder: (context) => SimpleDialog(
+          title: const Text('Choose between tied options'),
+          children: [for (final option in tie.options.entries)
+            SimpleDialogOption(onPressed: () => Navigator.pop(context, option.key), child: Text(option.value)),
+            SimpleDialogOption(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
+        ));
+        if (choice == null || !mounted) throw StateError('Voting remains open.');
+      }
+    }
+  }
+
   Future<void> _endPlaceVoting() async {
     final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
       title: const Text('End place voting?'),
@@ -276,7 +298,7 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
     if (confirmed != true || !mounted || _endingPlaceVoting) return;
     setState(() => _endingPlaceVoting = true);
     try {
-      await voteRepository.endPlaceVoting(gatheringId);
+      await _resolveTie((choice) => voteRepository.endPlaceVoting(gatheringId, tieChoiceId: choice));
       if (mounted) Navigator.pop(context);
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));

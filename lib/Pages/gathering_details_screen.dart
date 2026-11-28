@@ -1,3 +1,4 @@
+import '../data/repositories/date_voting_result.dart';
 // Displays gathering details for the creator.
 // Allows the creator to manage date voting, view attendance,
 // and update gathering preferences.
@@ -207,6 +208,24 @@ class _CreatorGatheringPageState extends State<CreatorGatheringPage> {
     }
   }
 
+  Future<T> _resolveTie<T>(Future<T> Function(String?) finish) async {
+    String? choice;
+    while (true) {
+      try {
+        return await finish(choice);
+      } on VotingTie catch (tie) {
+        if (!mounted) rethrow;
+        choice = await showDialog<String>(context: context, builder: (context) => SimpleDialog(
+          title: const Text('Choose between tied options'),
+          children: [for (final option in tie.options.entries)
+            SimpleDialogOption(onPressed: () => Navigator.pop(context, option.key), child: Text(option.value)),
+            SimpleDialogOption(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
+        ));
+        if (choice == null || !mounted) throw StateError('Voting remains open.');
+      }
+    }
+  }
+
   Future<void> _endVoting() async {
     if (_endingVoting ||
         _savingVote ||
@@ -221,7 +240,7 @@ class _CreatorGatheringPageState extends State<CreatorGatheringPage> {
     if (confirmed != true || !mounted || _endingVoting) return;
     setState(() => _endingVoting = true);
     try {
-      final updated = await DateVotingRepository().endVoting(_gathering.id);
+      final updated = await _resolveTie((choice) => DateVotingRepository().endVoting(_gathering.id, tieChoiceId: choice));
       if (!mounted) return;
       setState(() => _gathering = updated);
       widget.onChanged?.call(updated);

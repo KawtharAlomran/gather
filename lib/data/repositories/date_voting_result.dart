@@ -1,6 +1,11 @@
 import '../../models/gathering_model.dart';
 import '../../models/vote_model.dart';
 
+class VotingTie implements Exception {
+  final Map<String, String> options;
+  const VotingTie(this.options);
+}
+
 class DateVotingResult {
   final DateOptionModel winner;
   final List<String> participantIds;
@@ -13,6 +18,7 @@ DateVotingResult calculateDateVotingResult({
   required Set<String> participantIds,
   required Set<String> acceptedInviteeIds,
   required String creatorId,
+  String? tieChoiceId,
 }) {
   final optionIds = options.where((option) => option.timePeriod != null).map((option) => option.id).toSet();
   final byUser = <String, String>{};
@@ -34,21 +40,15 @@ DateVotingResult calculateDateVotingResult({
   for (final id in byUser.values) {
     counts[id] = (counts[id] ?? 0) + 1;
   }
-  int periodRank(DateOptionModel option) => switch (option.timePeriod) {
-    'Morning' => 0,
-    'Afternoon' => 1,
-    'Evening' => 2,
-    _ => 3,
-  };
-  final ranked =
-      options.where((option) => counts.containsKey(option.id)).toList()
-        ..sort((a, b) {
-          final byCount = counts[b.id]!.compareTo(counts[a.id]!);
-          if (byCount != 0) return byCount;
-          final byDate = a.dateTime.compareTo(b.dateTime);
-          if (byDate != 0) return byDate;
-          final byPeriod = periodRank(a).compareTo(periodRank(b));
-          return byPeriod != 0 ? byPeriod : a.id.compareTo(b.id);
-        });
-  return DateVotingResult(ranked.first, {creatorId, ...byUser.keys}.toList());
+  final highest = counts.values.reduce((a, b) => a > b ? a : b);
+  final tied = options.where((o) => counts[o.id] == highest).toList();
+  final preferred = byUser[creatorId];
+  final winnerId = tied.length == 1 ? tied.first.id
+      : tied.any((o) => o.id == preferred) ? preferred
+      : tieChoiceId;
+  if (!tied.any((o) => o.id == winnerId)) {
+    throw VotingTie({for (final o in tied) o.id: o.label});
+  }
+  return DateVotingResult(tied.firstWhere((o) => o.id == winnerId),
+      {creatorId, ...byUser.keys}.toList());
 }

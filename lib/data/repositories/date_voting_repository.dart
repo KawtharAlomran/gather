@@ -19,7 +19,7 @@ class DateVotingRepository {
        _auth = auth ?? FirebaseAuth.instance,
        _loadOptions = loadOptions ?? loadDateOptions;
 
-  Future<GatheringModel> endVoting(String gatheringId) async {
+  Future<GatheringModel> endVoting(String gatheringId, {String? tieChoiceId}) async {
     final uid = _auth.currentUser?.uid;
     if (uid == null) throw StateError('Please sign in first.');
     final ref = _firestore.collection('gatherings').doc(gatheringId);
@@ -90,6 +90,7 @@ class DateVotingRepository {
         participantIds: members,
         acceptedInviteeIds: accepted,
         creatorId: uid,
+        tieChoiceId: tieChoiceId,
       );
       final period = result.winner.timePeriod;
       if (period == null) throw StateError('Winning option has no valid time period.');

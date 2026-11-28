@@ -1,3 +1,4 @@
+import 'date_voting_result.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -140,7 +141,7 @@ class VoteRepository {
     }
   }
 
-  Future<void> endPlaceVoting(String gatheringId) async {
+  Future<void> endPlaceVoting(String gatheringId, {String? tieChoiceId}) async {
     final ref = _firestore.collection('gatherings').doc(gatheringId);
     await _firestore.runTransaction((transaction) async {
       final data = (await transaction.get(ref)).data();
@@ -154,6 +155,7 @@ class VoteRepository {
       }
       final counts = <String, int>{};
       final names = <String, String>{};
+      String? inviterVote;
       for (final uid in List<String>.from(data['participantIds'] ?? []).toSet()) {
         final vote = (await transaction.get(_firestore.collection('votes').doc('${gatheringId}_${uid}_place'))).data();
         if (vote == null || vote['userId'] != uid || vote['gatheringId'] != gatheringId || vote['targetType'] != 'place') continue;
@@ -162,16 +164,20 @@ class VoteRepository {
         final place = (await transaction.get(ref.collection('places').doc(id))).data();
         if (place == null || place['name'] is! String) continue;
         names[id] = place['name'] as String;
+        if (uid == data['creatorId']) inviterVote = id;
         counts.update(id, (n) => n + 1, ifAbsent: () => 1);
       }
       if (counts.isEmpty) throw StateError('At least one valid place vote is needed.');
-      final ranked = counts.keys.toList()..sort((a, b) {
-        final byCount = counts[b]!.compareTo(counts[a]!);
-        return byCount == 0 ? a.compareTo(b) : byCount;
-      });
+      final highest = counts.values.reduce((a, b) => a > b ? a : b);
+      final tied = counts.keys.where((id) => counts[id] == highest).toList();
+      final winner = tied.length == 1 ? tied.first
+          : tied.contains(inviterVote) ? inviterVote : tieChoiceId;
+      if (!tied.contains(winner)) {
+        throw VotingTie({for (final id in tied) id: names[id]!});
+      }
       transaction.update(ref, {
-        'place': names[ranked.first],
-        'selectedPlaceId': ranked.first,
+        'place': names[winner],
+        'selectedPlaceId': winner,
         'dateTime': data['selectedDate'],
         'status': 'confirmed',
         'placeVotingEndedAt': FieldValue.serverTimestamp(),
