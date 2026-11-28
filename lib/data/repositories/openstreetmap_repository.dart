@@ -53,17 +53,17 @@ out center 3;
 
       return Place(
         placeId: item['id'].toString(),
-        name: tags['name'] ?? 'Unnamed restaurant',
-        category: tags['amenity'] ?? 'Restaurant',
+        name: tags['name:en'] ?? 'Unnamed restaurant',
+        category: tags['amenity:en'] ?? 'Restaurant',
         address: [
-          tags['addr:housenumber'],
-          tags['addr:street'],
-          tags['addr:city'],
+          tags['addr:housenumber:en'],
+          tags['addr:street:en'],
+          tags['addr:city:en'],
         ].whereType<String>().join(', '),
-        cuisine: tags['cuisine'],
-        openingHours: tags['opening_hours'],
-        phone: tags['phone'],
-        website: tags['website'],
+        cuisine: tags['cuisine:en'],
+        openingHours: tags['opening_hours:en'],
+        phone: tags['phone:en'],
+        website: tags['website:en'],
         latitude:
             (center['lat'] as num?)?.toDouble() ?? 0.0,
         longitude:
