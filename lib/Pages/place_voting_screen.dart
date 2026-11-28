@@ -83,18 +83,8 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
       final hasAppPlaces = loadedPlaces.any((place) => place.source == 'app');
 
       if (!hasAppPlaces && !_closed) {
-        final document = await FirebaseFirestore.instance
-            .collection('gatherings')
-            .doc(gatheringId)
-            .get();
-
-        final data = document.data();
-
-        if (data == null) {
-          throw Exception('Gathering not found.');
-        }
-
-        final participantIds = List<String>.from(data['participantIds'] ?? []);
+        final participantIds =
+            List<String>.from(accessData['participantIds'] ?? []);
 
         // Load user-suggested places.
         final userSuggestedPlaces = await _loadUserSuggestedPlaces(
@@ -122,28 +112,30 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
         } catch (error) {
           debugPrint('First map server failed: $error');
 
-        appPlaces =
-            await searchRepository.searchNearbyPlacesFromBackup(
-          latitude: center['latitude']!,
-          longitude: center['longitude']!,
+          try {
+            appPlaces = await searchRepository.searchNearbyPlacesFromBackup(
+              latitude: center['latitude']!,
+              longitude: center['longitude']!,
+            );
+          } catch (backupError) {
+            debugPrint('Backup map server failed: $backupError');
+            throw Exception(
+              'Could not find nearby places from participant locations.',
+            );
+          }
+        }
+
+        loadedPlaces = [
+          ...loadedPlaces,
+          ...userSuggestedPlaces,
+          ...appPlaces,
+        ];
+
+        await placeRepository.savePlacesForGathering(
+          gatheringId,
+          loadedPlaces,
         );
       }
-
-      // Get places suggested by users.
-      final userPlaces =
-          await _loadUserSuggestedPlaces(participantIds);
-
-      // Combine both lists.
-      final allPlaces = [
-        ...appPlaces,
-        ...userPlaces,
-      ];
-
-      // Save the same list for this gathering.
-      await placeRepository.savePlacesForGathering(
-        gatheringId,
-        allPlaces,
-      );
 
       if (!mounted) return;
 

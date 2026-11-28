@@ -21,7 +21,6 @@ import '../shared_widgets/app_card.dart';
 import '../shared_widgets/selected_date_time_card.dart';
 import '../shared_widgets/app_message.dart';
 import '../shared_widgets/gathering_detail_widgets.dart';
-import '../shared_widgets/gathering_vote_selection.dart';
 
 class InviteeGatheringPage extends StatefulWidget {
   final GatheringModel gathering;
@@ -48,8 +47,6 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
   final _repository = VoteRepository();
   late Stream<List<Vote>> _votes;
   late Stream<List<DateOptionModel>> _dateOptions;
-  String? _selectedOptionId;
-  bool _hasDraft = false;
   bool _saving = false;
   late GatheringModel _gathering;
   bool _excluded = false;
@@ -84,7 +81,6 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
               final uid = FirebaseAuth.instance.currentUser?.uid;
               _excluded =
                   uid == null || !_gathering.participantIds.contains(uid);
-              if (_gathering.votingEnded) _hasDraft = false;
             });
           },
           onError: (Object error) {
@@ -127,7 +123,6 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
         );
       }
       if (!mounted) return;
-      setState(() => _hasDraft = false);
       AppMessage.show(
         context,
         message: id == null
@@ -186,31 +181,29 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
                   ),
                 )
                 .toList();
-            final selected = _hasDraft ? _selectedOptionId : savedOption;
             final enabled = !_saving && !gathering.votingEnded && uid != null;
-            return Column(
-              children: [
-                GatheringVoteSelection(
-                  options: options,
-                  totalVotes: counts.values.fold<int>(0, (a, b) => a + b),
-                  selectedOptionId: selected,
-                  onSelected: (id) {
-                    if (enabled)
-                      setState(() {
-                        _selectedOptionId = id;
-                        _hasDraft = true;
-                      });
-                  },
-                  onSave: enabled && selected != null && validIds.contains(selected)
-                      ? () => _saveVote(selected)
-                      : null,
-                ),
-                if (savedOption != null && !gathering.votingEnded)
-                  TextButton(
-                    onPressed: enabled ? () => _saveVote(null) : null,
-                    child: const Text('Remove my vote'),
-                  ),
-              ],
+            return AppCard(
+              child: Column(
+                children: [
+                  Row(children: [
+                    const Expanded(child: Text('Vote: Best Date')),
+                    Text('Votes cast: ${counts.values.fold<int>(0, (a, b) => a + b)}'),
+                  ]),
+                  for (final option in options)
+                    RadioListTile<String>(
+                      value: option.id,
+                      groupValue: savedOption,
+                      title: Text(option.label),
+                      secondary: Text('Votes: ${option.votes}'),
+                      onChanged: enabled ? _saveVote : null,
+                    ),
+                  if (savedOption != null && !gathering.votingEnded)
+                    TextButton(
+                      onPressed: enabled ? () => _saveVote(null) : null,
+                      child: const Text('Remove my vote'),
+                    ),
+                ],
+              ),
             );
           },
         );
@@ -329,8 +322,19 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
                         ],
                       ),
                     ),
-                  if (!gathering.votingEnded && isPlanning)
-                    OutlinedButton(onPressed: _editPreferences, child: const Text('Set Preferences')),
+                  if (!gathering.votingEnded && isPlanning) ...[
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: _editPreferences,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFFFFE5DC),
+                        foregroundColor: const Color(0xFFC84D38),
+                        minimumSize: const Size.fromHeight(48),
+                      ),
+                      icon: const Icon(Icons.tune),
+                      label: const Text('Set Preferences'),
+                    ),
+                  ],
                   if (!isPlanning && gathering.place != null) Text(gathering.place!),
                   if (isPlanning &&
                       gathering.votingEnded &&

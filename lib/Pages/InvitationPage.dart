@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' hide User;
@@ -31,17 +33,56 @@ class _InvitationPageState extends State<InvitationPage> {
   bool _isLoading = true;
   String? _error;
   String? _processingId;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _invitationChanges;
+  final Map<String, StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>> _gatheringChanges = {};
+  int _loadVersion = 0;
+
+  void _watchGatherings(List<InvitationModel> invitations) {
+    final ids = invitations.where((i) => i.status == InvitationStatus.pending)
+        .map((i) => i.gatheringId).toSet();
+    for (final id in _gatheringChanges.keys.toList()) {
+      if (!ids.contains(id)) _gatheringChanges.remove(id)?.cancel();
+    }
+    for (final id in ids) {
+      _gatheringChanges.putIfAbsent(id, () => FirebaseFirestore.instance
+          .collection('gatherings').doc(id).snapshots().listen((snapshot) {
+        if (!snapshot.exists || snapshot.data()?['votingEnded'] == true ||
+            snapshot.data()?['status'] == 'confirmed') _loadData();
+      }, onError: (Object error) {
+        if (error is FirebaseException && error.code == 'permission-denied') {
+          _loadData();
+        }
+      }));
+    }
+  }
+
+  @override
+  void dispose() {
+    _invitationChanges?.cancel();
+    for (final subscription in _gatheringChanges.values) {
+      subscription.cancel();
+    }
+    super.dispose();
+  }
 
 
   @override
   void initState() {
     super.initState();
     _loadData();
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid != null && widget.invitationRepository is FirestoreInvitationRepository) {
+      _invitationChanges = FirebaseFirestore.instance.collection('invitations')
+          .where('inviteeId', isEqualTo: uid).snapshots().listen((_) {
+        _loadData();
+      }, onError: (Object error) => debugPrint('Invitation listener: $error'));
+    }
   }
 
   // Load invitations from Firestore and users from temporary repository.
   Future<void> _loadData() async {
     if (!mounted) return;
+    final version = ++_loadVersion;
 
     setState(() {
       _isLoading = true;
@@ -52,14 +93,17 @@ class _InvitationPageState extends State<InvitationPage> {
       final invitations =
           await widget.invitationRepository.getInvitations();
 
-      if (!mounted) return;
+      if (!mounted || version != _loadVersion) return;
+      if (widget.invitationRepository is FirestoreInvitationRepository) {
+        _watchGatherings(invitations);
+      }
 
       setState(() {
         _invitations = invitations;
         _isLoading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || version != _loadVersion) return;
 
       debugPrint('Invitation loading error: $e');
 

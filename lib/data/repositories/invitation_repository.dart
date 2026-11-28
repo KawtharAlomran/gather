@@ -51,10 +51,26 @@ class FirestoreInvitationRepository implements InvitationRepository {
         .where('inviteeId', isEqualTo: userId)
         .get();
 
-    return snapshot.docs
+    final invitations = snapshot.docs
         .map((doc) => InvitationModel.fromFirestore(doc))
-        .where((invitation) => invitation.status != InvitationStatus.excluded)
-        .toList();
+        .where((invitation) => invitation.status != InvitationStatus.excluded);
+    final visible = await Future.wait(invitations.map((invitation) async {
+      if (invitation.status != InvitationStatus.pending) return invitation;
+      try {
+        final gathering = await _gatherings.doc(invitation.gatheringId)
+            .get(const GetOptions(source: Source.server));
+        final data = gathering.data();
+        if (data == null || data['votingEnded'] == true ||
+            data['status'] == 'confirmed') return null;
+        return invitation;
+      } on FirebaseException catch (error) {
+        if (error.code == 'permission-denied' || error.code == 'not-found') {
+          return null;
+        }
+        rethrow;
+      }
+    }));
+    return visible.whereType<InvitationModel>().toList();
   }
 
   // Accept an invitation and join its gathering.

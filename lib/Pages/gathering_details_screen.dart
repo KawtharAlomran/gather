@@ -378,6 +378,13 @@ class _CreatorGatheringPageState extends State<CreatorGatheringPage> {
                                         child: Text('Vote: Best Date'),
                                       ),
                                       Text('Votes cast: $total'),
+                                      PopupMenuButton<String>(
+                                        enabled: total > 0 && !_savingVote && !_endingVoting,
+                                        onSelected: (_) => _endVoting(),
+                                        itemBuilder: (_) => const [
+                                          PopupMenuItem(value: 'end', child: Text('End Voting')),
+                                        ],
+                                      ),
                                     ],
                                   ),
                                   if (_checkingPreferences)
@@ -419,16 +426,6 @@ class _CreatorGatheringPageState extends State<CreatorGatheringPage> {
                                     const Text(
                                       'At least one date vote is needed to end voting.',
                                     ),
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: PopupMenuButton<String>(
-                                      enabled: total > 0 && !_savingVote && !_endingVoting,
-                                      onSelected: (_) => _endVoting(),
-                                      itemBuilder: (_) => const [
-                                        PopupMenuItem(value: 'end', child: Text('End Voting')),
-                                      ],
-                                    ),
-                                  ),
                                 ],
                               );
                             },
@@ -446,9 +443,15 @@ class _CreatorGatheringPageState extends State<CreatorGatheringPage> {
                     )
                   else if (gathering.status != 'confirmed' &&
                       gathering.dateTime == null)
-                    OutlinedButton(
+                    FilledButton.icon(
                       onPressed: _editPreferences,
-                      child: const Text('Set Preferences'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFFFFE5DC),
+                        foregroundColor: const Color(0xFFC84D38),
+                        minimumSize: const Size.fromHeight(48),
+                      ),
+                      icon: const Icon(Icons.tune),
+                      label: const Text('Set Preferences'),
                     ),
                 ],
               ),
