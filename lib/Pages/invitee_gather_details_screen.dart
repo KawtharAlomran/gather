@@ -48,6 +48,18 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
   late Stream<List<Vote>> _votes;
   late Stream<List<DateOptionModel>> _dateOptions;
   bool _saving = false;
+  bool _preferencesLoading = true;
+  bool _preferencesCompleted = false;
+  bool _preferencesError = false;
+  String? _preferencesUserId;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
+      _preferencesSubscription;
+
+  bool get _hasPreferences =>
+      !_preferencesLoading &&
+      !_preferencesError &&
+      _preferencesCompleted &&
+      _preferencesUserId == FirebaseAuth.instance.currentUser?.uid;
   late GatheringModel _gathering;
   bool _excluded = false;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
@@ -57,6 +69,7 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
   void initState() {
     super.initState();
     _gathering = widget.gathering;
+    _watchPreferences();
     _dateOptions = watchDateOptions(widget.gathering);
     _votes = _repository.watchVotes(
       widget.gathering.id,
@@ -92,7 +105,94 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
   @override
   void dispose() {
     _gatheringSubscription?.cancel();
+    _preferencesSubscription?.cancel();
     super.dispose();
+  }
+
+  void _watchPreferences() {
+    _preferencesSubscription?.cancel();
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    _preferencesUserId = uid;
+    _preferencesCompleted = false;
+    _preferencesError = false;
+    _preferencesLoading = uid != null;
+    if (uid == null) return;
+
+    _preferencesSubscription = FirebaseFirestore.instance
+        .collection('gatherings')
+        .doc(widget.gathering.id)
+        .collection('preferences')
+        .doc(uid)
+        .snapshots(includeMetadataChanges: true)
+        .listen((snapshot) {
+      if (!mounted) return;
+      setState(() {
+        _preferencesLoading = false;
+        _preferencesError = false;
+        _preferencesCompleted = snapshot.data()?['isCompleted'] == true &&
+            !snapshot.metadata.hasPendingWrites;
+      });
+    }, onError: (Object error) {
+      debugPrint('Could not watch preferences: $error');
+      if (!mounted) return;
+      setState(() {
+        _preferencesLoading = false;
+        _preferencesCompleted = false;
+        _preferencesError = true;
+      });
+    });
+  }
+
+  // Verify the gathering-specific saved record again before a voting action.
+  Future<bool> _checkSavedPreferences(String userId) async {
+    final snapshot = await FirebaseFirestore.instance
+        .collection('gatherings')
+        .doc(widget.gathering.id)
+        .collection('preferences')
+        .doc(userId)
+        .get(const GetOptions(source: Source.server));
+    if (!mounted || FirebaseAuth.instance.currentUser?.uid != userId) {
+      return false;
+    }
+    final completed = snapshot.data()?['isCompleted'] == true &&
+        !snapshot.metadata.hasPendingWrites;
+    setState(() {
+      _preferencesUserId = userId;
+      _preferencesLoading = false;
+      _preferencesError = false;
+      _preferencesCompleted = completed;
+    });
+    if (!completed) {
+      AppMessage.show(
+        context,
+        message: 'Please save your preferences before voting.',
+        type: MessageType.error,
+      );
+    }
+    return completed;
+  }
+
+  Future<void> _openPlaceVoting() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (_saving || _excluded || user == null || !_hasPreferences) return;
+    setState(() => _saving = true);
+    try {
+      if (!await _checkSavedPreferences(user.uid)) return;
+      if (!mounted || _excluded || !_gathering.votingEnded ||
+          _gathering.selectedDate == null) return;
+      widget.onPlaceVoting();
+    } catch (error) {
+      debugPrint('Could not verify preferences: $error');
+      if (mounted) {
+        AppMessage.show(
+          context,
+          message: 'Could not verify your preferences. Please try again.',
+          type: MessageType.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Future<void> _saveVote(String? id) async {
@@ -106,8 +206,19 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
       );
       return;
     }
+    if (id != null && !_hasPreferences) {
+      AppMessage.show(
+        context,
+        message: 'Please save your preferences before voting.',
+        type: MessageType.error,
+      );
+      return;
+    }
     setState(() => _saving = true);
     try {
+      if (id != null && !await _checkSavedPreferences(user.uid)) return;
+      if (!mounted || _excluded || _gathering.votingEnded ||
+          FirebaseAuth.instance.currentUser?.uid != user.uid) return;
       if (id == null) {
         await _repository.deleteVote(
           gatheringId: widget.gathering.id,
@@ -181,7 +292,9 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
                   ),
                 )
                 .toList();
-            final enabled = !_saving && !gathering.votingEnded && uid != null;
+            final canInteract = !_saving && !_excluded &&
+                !gathering.votingEnded && uid != null;
+            final enabled = canInteract && _hasPreferences;
             return AppCard(
               child: Column(
                 children: [
@@ -199,7 +312,7 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
                     ),
                   if (savedOption != null && !gathering.votingEnded)
                     TextButton(
-                      onPressed: enabled ? () => _saveVote(null) : null,
+                      onPressed: canInteract ? () => _saveVote(null) : null,
                       child: const Text('Remove my vote'),
                     ),
                 ],
@@ -298,6 +411,49 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
                         ),
                   ),
                   const SizedBox(height: 16),
+                  if (isPlanning &&
+                      (!gathering.votingEnded || !_hasPreferences)) ...[
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text('Your Preferences',
+                              style: theme.textTheme.titleMedium),
+                          const SizedBox(height: 8),
+                          Text(
+                            _preferencesLoading
+                                ? 'Checking your saved preferences...'
+                                : _preferencesError
+                                    ? 'Could not check your preferences. Retry before voting.'
+                                    : _hasPreferences
+                                        ? 'Preferences saved. You can now vote.'
+                                        : 'Save your preferences first to unlock voting.',
+                          ),
+                          const SizedBox(height: 12),
+                          FilledButton.icon(
+                            onPressed: _saving ? null : _editPreferences,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFFFFE5DC),
+                              foregroundColor: const Color(0xFFC84D38),
+                              minimumSize: const Size.fromHeight(48),
+                            ),
+                            icon: const Icon(Icons.tune),
+                            label: Text(_hasPreferences
+                                ? 'Edit Preferences'
+                                : 'Set Preferences'),
+                          ),
+                          if (_preferencesError)
+                            TextButton(
+                              onPressed: _saving
+                                  ? null
+                                  : () => setState(_watchPreferences),
+                              child: const Text('Retry'),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   if (gathering.votingEnded && gathering.selectedDate != null)
                     SelectedDateTimeCard(gathering: gathering)
                   else if (isPlanning)
@@ -322,27 +478,20 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
                         ],
                       ),
                     ),
-                  if (!gathering.votingEnded && isPlanning) ...[
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: _editPreferences,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFFFFE5DC),
-                        foregroundColor: const Color(0xFFC84D38),
-                        minimumSize: const Size.fromHeight(48),
-                      ),
-                      icon: const Icon(Icons.tune),
-                      label: const Text('Set Preferences'),
-                    ),
-                  ],
                   if (!isPlanning && gathering.place != null) Text(gathering.place!),
                   if (isPlanning &&
                       gathering.votingEnded &&
                       gathering.selectedDate != null) ...[
                     const SizedBox(height: 22),
-                    AppButton(
-                      text: 'Place voting',
-                      onPressed: widget.onPlaceVoting,
+                    AbsorbPointer(
+                      absorbing: _saving || !_hasPreferences,
+                      child: Opacity(
+                        opacity: !_saving && _hasPreferences ? 1.0 : 0.5,
+                        child: AppButton(
+                          text: 'Place voting',
+                          onPressed: _openPlaceVoting,
+                        ),
+                      ),
                     ),
                   ],
                 ],
