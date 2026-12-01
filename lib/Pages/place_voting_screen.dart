@@ -83,7 +83,7 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
 
       final hasAppPlaces = loadedPlaces.any((place) => place.source == 'app');
 
-      if (!hasAppPlaces && !_closed) {
+      if (!_closed) {
         final document = await FirebaseFirestore.instance
             .collection('gatherings')
             .doc(gatheringId)
@@ -95,50 +95,100 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
           throw Exception('Gathering not found.');
         }
 
-        final participantIds = List<String>.from(data['participantIds'] ?? []);
-
-        // Load user-suggested places.
-        final userSuggestedPlaces = await _loadUserSuggestedPlaces(
-          participantIds,
+        final activityTypes = List<String>.from(
+          data['activityTypes'] ?? data['activities'] ?? [],
         );
 
-        // Find the group center.
-        final locations = await preferenceRepository.getParticipantLocations(
-          participantIds, gatheringId: gatheringId,
+        final participantIds = List<String>.from(
+          data['participantIds'] ?? [],
         );
 
-        if (locations.isEmpty) {
-          throw Exception('No participant locations are available.');
-        }
+        // Always load user-suggested places.
+        final userSuggestedPlaces = await _loadUserSuggestedPlaces();
 
-        final center = locationService.calculateGroupCenter(locations);
+        debugPrint(
+          'Suggested places count: ${userSuggestedPlaces.length}',
+        );
 
-        // Search places recommended by the app.
         List<Place> appPlaces = [];
-        try {
-          appPlaces = await searchRepository.searchNearbyPlaces(
-            latitude: center['latitude']!,
-            longitude: center['longitude']!,
-          );
-        } catch (error) {
-          debugPrint('First map server failed: $error');
 
-          try {
-            appPlaces = await searchRepository.searchNearbyPlacesFromBackup(
-              latitude: center['latitude']!,
-              longitude: center['longitude']!,
-            );
-          } catch (backupError) {
-            throw Exception(
-              'Could not find nearby places from participant locations.',
-            );
+        // Search OpenStreetMap only if app places are not already saved.
+        if (!hasAppPlaces) {
+          final locations =
+              await preferenceRepository.getParticipantLocations(
+            participantIds,
+            gatheringId: gatheringId,
+          );
+
+          if (locations.isNotEmpty) {
+            final center =
+                locationService.calculateGroupCenter(locations);
+
+            try {
+              appPlaces = await searchRepository.searchNearbyPlaces(
+                latitude: center['latitude']!,
+                longitude: center['longitude']!,
+                activityTypes: activityTypes,
+              );
+            } catch (error) {
+              debugPrint('First map server failed: $error');
+
+              try {
+                appPlaces =
+                    await searchRepository.searchNearbyPlacesFromBackup(
+                  latitude: center['latitude']!,
+                  longitude: center['longitude']!,
+                  activityTypes: activityTypes,
+                );
+              } catch (backupError) {
+                debugPrint(
+                  'Backup map server failed: $backupError',
+                );
+
+                // Continue with suggested places.
+                appPlaces = [];
+              }
+            }
           }
         }
 
-        // Keep user suggestions and add app recommendations.
-        loadedPlaces = [...loadedPlaces, ...userSuggestedPlaces, ...appPlaces];
+        // Add both saved places, suggested places, and OSM places.
+        loadedPlaces = [
+          ...loadedPlaces,
+          ...userSuggestedPlaces,
+          ...appPlaces,
+        ];
 
-        await placeRepository.savePlacesForGathering(gatheringId, loadedPlaces);
+        debugPrint(
+        'Final places count: ${loadedPlaces.length}',
+      );
+
+      for (final place in loadedPlaces) {
+        debugPrint(
+          'Final place: ${place.name}, '
+          'source: ${place.source}',
+        );
+      }
+
+        // Remove duplicate places.
+        final uniquePlaces = <String, Place>{};
+
+        for (final place in loadedPlaces) {
+          uniquePlaces[place.placeId] = place;
+        }
+
+        loadedPlaces = uniquePlaces.values.toList();
+
+        if (loadedPlaces.isEmpty) {
+          throw StateError(
+            'No places are available yet. Please add a suggested location.',
+          );
+        }
+
+        await placeRepository.savePlacesForGathering(
+          gatheringId,
+          loadedPlaces,
+        );
       }
 
       if (!mounted) return;
@@ -148,7 +198,7 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
         isLoading = false;
 
         if (places.isEmpty) {
-          errorMessage = 'No places found.';
+          errorMessage = 'Sorry no places were found nearby. Try another activity or add a suggested location.';
         }
       });
     } catch (error) {
@@ -163,46 +213,58 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
     }
   }
 
-  Future<List<Place>> _loadUserSuggestedPlaces(
-    List<String> participantIds,
-  ) async {
+  Future<List<Place>> _loadUserSuggestedPlaces() async {
     final suggestions = <Place>[];
 
-    for (final userId in participantIds) {
-      final document = await FirebaseFirestore.instance
-          .collection('preferences')
-        .doc('${gatheringId}_$userId')
-          .get();
+    final snapshot = await FirebaseFirestore.instance
+        .collection('gatherings')
+        .doc(gatheringId)
+        .collection('preferences')
+        .get();
 
+    debugPrint(
+      'Preference documents found: ${snapshot.docs.length}',
+    );
+
+    for (final document in snapshot.docs) {
       final data = document.data();
 
-      if (data == null) continue;
+      final latitude = (data['latitude'] as num?)?.toDouble();
+      final longitude = (data['longitude'] as num?)?.toDouble();
 
-      final locations = List<String>.from(data['suggestedLocations'] ?? []);
-
-      for (var index = 0; index < locations.length; index++) {
-        final parts = locations[index].split(',');
-
-        if (parts.length != 2) continue;
-
-        final latitude = double.tryParse(parts[0].trim());
-        final longitude = double.tryParse(parts[1].trim());
-
-        if (latitude == null || longitude == null) continue;
-
-        suggestions.add(
-          Place(
-            placeId: 'user_${userId}_$index',
-            name: 'User suggested place',
-            category: 'Suggested place',
-            address: locations[index],
-            latitude: latitude,
-            longitude: longitude,
-            source: 'user',
-          ),
+      if (latitude == null || longitude == null) {
+        debugPrint(
+          'Missing coordinates in document ${document.id}',
         );
+        continue;
       }
+
+      final suggestedLocations =
+          List<String>.from(data['suggestedLocations'] ?? []);
+
+      final address = suggestedLocations.join(', ');
+
+      suggestions.add(
+        Place(
+          placeId: 'user_${document.id}',
+          name: 'User suggested place',
+          category: 'Suggested place',
+          address: address,
+          latitude: latitude,
+          longitude: longitude,
+          source: 'user',
+        ),
+      );
+
+      debugPrint(
+        'Added suggested place: $address '
+        '($latitude, $longitude)',
+      );
     }
+
+    debugPrint(
+      'Total suggested places: ${suggestions.length}',
+    );
 
     return suggestions;
   }
