@@ -170,9 +170,8 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
 
     for (final userId in participantIds) {
       final document = await FirebaseFirestore.instance
-          .collection('gatherings').doc(gatheringId)
           .collection('preferences')
-          .doc(userId)
+        .doc('${gatheringId}_$userId')
           .get();
 
       final data = document.data();

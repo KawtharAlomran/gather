@@ -119,10 +119,8 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
     if (uid == null) return;
 
     _preferencesSubscription = FirebaseFirestore.instance
-        .collection('gatherings')
-        .doc(widget.gathering.id)
         .collection('preferences')
-        .doc(uid)
+        .doc('${widget.gathering.id}_$uid')
         .snapshots(includeMetadataChanges: true)
         .listen((snapshot) {
       if (!mounted) return;
@@ -146,10 +144,8 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
   // Verify the gathering-specific saved record again before a voting action.
   Future<bool> _checkSavedPreferences(String userId) async {
     final snapshot = await FirebaseFirestore.instance
-        .collection('gatherings')
-        .doc(widget.gathering.id)
         .collection('preferences')
-        .doc(userId)
+        .doc('${widget.gathering.id}_$userId')
         .get(const GetOptions(source: Source.server));
     if (!mounted || FirebaseAuth.instance.currentUser?.uid != userId) {
       return false;
