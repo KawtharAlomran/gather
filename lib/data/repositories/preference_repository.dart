@@ -100,6 +100,15 @@ Future<List<DateOptionModel>> loadDateOptions(GatheringModel gathering) async {
   final options = <String, DateOptionModel>{
     for (final option in gathering.dateOptions) option.id: option,
   };
+  // Compare the actual day and period as well as the ID. Older options may
+  // have different IDs for the same combination; keep their IDs and votes.
+  final existingDateTimes = <String>{};
+  for (final option in options.values) {
+    final period = option.timePeriod;
+    if (period == null) continue;
+    final day = formatGatheringDate(option.dateTime)!;
+    existingDateTimes.add('${day}_${period.toLowerCase()}');
+  }
   final start = formatGatheringDate(gathering.startDate);
   final end = formatGatheringDate(gathering.endDate);
   final records = await Future.wait(
@@ -122,6 +131,8 @@ Future<List<DateOptionModel>> loadDateOptions(GatheringModel gathering) async {
       if (end != null && day.compareTo(end) > 0) continue;
       final period = normalizeTimePeriod(times[raw] ?? times[DateTime(date.year, date.month, date.day).toIso8601String()]);
       if (period == null) continue;
+      final dateTimeKey = '${day}_${period.toLowerCase()}';
+      if (!existingDateTimes.add(dateTimeKey)) continue;
       final id = 'date_${day}_${Uri.encodeComponent(period.toLowerCase())}';
       options.putIfAbsent(
         id,
