@@ -141,10 +141,8 @@ class _CreatorGatheringPageState extends State<CreatorGatheringPage> {
     if (uid == null) return;
 
     _preferencesSubscription = FirebaseFirestore.instance
-        .collection('gatherings')
-        .doc(gatheringId)
         .collection('preferences')
-        .doc(uid)
+        .doc('${gatheringId}_$uid')
         .snapshots(includeMetadataChanges: true)
         .listen((snapshot) {
       if (!mounted || widget.gathering.id != gatheringId ||
@@ -171,10 +169,8 @@ class _CreatorGatheringPageState extends State<CreatorGatheringPage> {
   Future<bool> _checkSavedPreferences(String userId) async {
     final gatheringId = widget.gathering.id;
     final snapshot = await FirebaseFirestore.instance
-        .collection('gatherings')
-        .doc(gatheringId)
         .collection('preferences')
-        .doc(userId)
+        .doc('${gatheringId}_$userId')
         .get(const GetOptions(source: Source.server));
     if (!mounted || widget.gathering.id != gatheringId ||
         FirebaseAuth.instance.currentUser?.uid != userId) {

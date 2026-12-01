@@ -26,21 +26,15 @@ class FirebasePreferenceRepository implements PreferenceRepository {
 
     final ref = gatheringId == null
         ? _firestore.collection('preferences').doc(user.uid)
-        : _firestore.collection('gatherings').doc(gatheringId).collection('preferences').doc(user.uid);
-    final batch = _firestore.batch();
-    batch.set(ref, {
+        : _firestore.collection('preferences').doc('${gatheringId}_${user.uid}');
+    await ref.set({
       ...preferences.toJson(),
       'userId': user.uid,
+      if (gatheringId != null) 'gatheringId': gatheringId,
       'latitude': preferences.latitude,
       'longitude': preferences.longitude,
       'isCompleted': true,
     });
-    final data = preferences.toJson();
-    batch.set(ref.collection('availability').doc('dates'), {
-      'dates': data['dates'],
-      'times': data['times'],
-    });
-    await batch.commit();
   }
 
   Future<PreferenceModel?> getMyPreferences({String? gatheringId}) async {
@@ -50,7 +44,7 @@ class FirebasePreferenceRepository implements PreferenceRepository {
 
     final snapshot = await (gatheringId == null
         ? _firestore.collection('preferences').doc(user.uid)
-        : _firestore.collection('gatherings').doc(gatheringId).collection('preferences').doc(user.uid)).get();
+        : _firestore.collection('preferences').doc('${gatheringId}_${user.uid}')).get();
 
     final data = snapshot.data();
 
@@ -68,7 +62,7 @@ class FirebasePreferenceRepository implements PreferenceRepository {
     for (final userId in participantIds) {
       final doc = await (gatheringId == null
           ? _firestore.collection('preferences').doc(userId)
-          : _firestore.collection('gatherings').doc(gatheringId).collection('preferences').doc(userId)).get();
+          : _firestore.collection('preferences').doc('${gatheringId}_$userId')).get();
 
       final data = doc.data();
 
@@ -89,14 +83,13 @@ class FirebasePreferenceRepository implements PreferenceRepository {
   }
 }
 
-// Read only the shared date/time projection, never private location data.
+// Read date/time fields from gathering-specific preference documents.
 // Legacy options remain readable so existing votes keep their original IDs.
 Future<List<DateOptionModel>> loadDateOptions(GatheringModel gathering) async {
   if (gathering.votingEnded && gathering.selectedDate != null) {
     return gathering.dateOptions;
   }
   final firestore = FirebaseFirestore.instance;
-  final uid = FirebaseAuth.instance.currentUser?.uid;
   final options = <String, DateOptionModel>{
     for (final option in gathering.dateOptions) option.id: option,
   };
@@ -113,10 +106,9 @@ Future<List<DateOptionModel>> loadDateOptions(GatheringModel gathering) async {
   final end = formatGatheringDate(gathering.endDate);
   final records = await Future.wait(
     gathering.participantIds.toSet().map((id) async {
-      final ref = firestore.collection('gatherings').doc(gathering.id).collection('preferences').doc(id);
-      final shared = await ref.collection('availability').doc('dates').get();
-      // Existing users can read their own old preference until they save again.
-      return shared.data() ?? (id == uid ? (await ref.get()).data() : null);
+      final snapshot = await firestore.collection('preferences')
+          .doc('${gathering.id}_$id').get();
+      return snapshot.data();
     }),
   );
   for (final data in records) {
@@ -154,6 +146,6 @@ Future<List<DateOptionModel>> loadDateOptions(GatheringModel gathering) async {
 }
 
 Stream<List<DateOptionModel>> watchDateOptions(GatheringModel gathering) {
-  return FirebaseFirestore.instance.collection('gatherings').doc(gathering.id)
-      .collection('preferences').snapshots().asyncMap((_) => loadDateOptions(gathering));
+  return FirebaseFirestore.instance.collection('preferences')
+      .where('gatheringId', isEqualTo: gathering.id).snapshots().asyncMap((_) => loadDateOptions(gathering));
 }
