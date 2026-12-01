@@ -123,7 +123,7 @@ for (final participantId in result.participantIds.toSet()) {
     'gatheringId': gatheringId,
     'type': 'timeVotingEnded',
     'heading': 'Time Voting Ended',
-    'caption': 'The date voting has ended for this gathering.',
+    'caption': 'The date voting has ended for ${data['title']}.',
     'date': FieldValue.serverTimestamp(),
     'isRead': false,
   });

@@ -340,6 +340,7 @@ class VoteRepository {
           'type': 'placeVotingEnded',
           'heading': 'Place Voting Ended',
           'caption':
+              'Place voting has ended for ${data['title']}. '
               'The final gathering place is $winningPlaceName.',
           'date': FieldValue.serverTimestamp(),
           'isRead': false,
