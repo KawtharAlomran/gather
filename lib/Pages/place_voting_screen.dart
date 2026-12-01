@@ -37,7 +37,7 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
   final LocationService locationService = LocationService();
 
   List<Place> places = [];
-  String? votedPlaceId;
+  Set<String> votedPlaceIds = {};
   bool _savingPlaceVote = false;
   bool _endingPlaceVoting = false;
   bool _isCreator = false;
@@ -271,19 +271,21 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
 
   Future<void> vote(String placeId) async {
     if (_savingPlaceVote || _closed || _endingPlaceVoting) return;
+
     final currentUserId = userId;
 
-    if (currentUserId == null) {
-      debugPrint('User is not logged in');
-      return;
-    }
+    if (currentUserId == null) return;
 
-    final previousVoteId = votedPlaceId;
-    final isRemovingVote = votedPlaceId == placeId;
+    final isRemovingVote = votedPlaceIds.contains(placeId);
 
     setState(() {
       _savingPlaceVote = true;
-      votedPlaceId = isRemovingVote ? null : placeId;
+
+      if (isRemovingVote) {
+        votedPlaceIds.remove(placeId);
+      } else {
+        votedPlaceIds.add(placeId);
+      }
     });
 
     try {
@@ -291,6 +293,7 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
         await voteRepository.deleteVote(
           gatheringId: gatheringId,
           userId: currentUserId,
+          targetId: placeId,
           targetType: 'place',
         );
       } else {
@@ -301,33 +304,57 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
           targetType: 'place',
         );
       }
-    } catch (e) {
-      debugPrint('Error saving vote: $e');
+    } catch (error) {
+      debugPrint('Error saving place vote: $error');
+
       if (!mounted) return;
-      setState(() => votedPlaceId = previousVoteId);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+
+      setState(() {
+        if (isRemovingVote) {
+          votedPlaceIds.add(placeId);
+        } else {
+          votedPlaceIds.remove(placeId);
+        }
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save your vote.')),
+      );
     } finally {
-      if (mounted) setState(() => _savingPlaceVote = false);
+      if (mounted) {
+        setState(() => _savingPlaceVote = false);
+      }
     }
   }
 
   Future<void> loadUserVote() async {
-    if (_savingPlaceVote) return;
     final currentUserId = userId;
 
     if (currentUserId == null) return;
 
-    final votes = await voteRepository.getVotes(
-      gatheringId,
-      targetType: 'place',
-    );
+    try {
+      final votes = await voteRepository.getVotes(
+        gatheringId,
+        targetType: 'place',
+      );
 
-    final userVote = votes.where((vote) => vote.userId == currentUserId);
+      final userVotes = votes.where(
+        (vote) => vote.userId == currentUserId,
+      );
 
-    if (userVote.isNotEmpty && mounted) {
+      if (!mounted) return;
+
       setState(() {
-        votedPlaceId = userVote.first.targetId;
+        votedPlaceIds = userVotes
+            .map((vote) => vote.targetId)
+            .toSet();
       });
+
+      debugPrint(
+        'Loaded voted places: $votedPlaceIds',
+      );
+    } catch (error) {
+      debugPrint('Error loading user votes: $error');
     }
   }
 
@@ -419,7 +446,7 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
   }
 
   Widget buildPlaceCard(Place place) {
-    final isVoted = votedPlaceId == place.placeId;
+    final isVoted = votedPlaceIds.contains(place.placeId);
 
     final colors = Theme.of(context).colorScheme;
 
