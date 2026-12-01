@@ -87,6 +87,61 @@ class _HomePageState extends State<HomePage> {
     return (100 * voters.length / expectedParticipants.length).round();
   }
 
+  Widget _planningProgressWidget(GatheringModel gathering, String userId) {
+    final needsInvitations =
+        !gathering.votingEnded && gathering.creatorId == userId;
+
+    Widget buildWithInvitations(
+      AsyncSnapshot<QuerySnapshot<Map<String, dynamic>>>? invitations,
+    ) {
+      return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        key: ValueKey('${gathering.id}:${gathering.votingEnded}'),
+        stream: _votesFor(
+          gathering.id,
+          gathering.votingEnded ? 'place' : 'datetime',
+        ),
+        builder: (context, votes) {
+          if (votes.hasError) {
+            return const Text('Unable to load voting progress');
+          }
+          if (invitations?.hasError ?? false) {
+            debugPrint(
+              'Failed to load pending invitations: ${invitations!.error}',
+            );
+            return const Text('Unable to load voting progress');
+          }
+          if (!votes.hasData ||
+              (needsInvitations && !(invitations?.hasData ?? false))) {
+            return const LinearProgressIndicator();
+          }
+
+          final progress = _planningProgress(
+            gathering,
+            votes.data!,
+            invitations?.data,
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${gathering.votingEnded ? 'Place voting' : 'Date & time voting'} · $progress%',
+              ),
+              const SizedBox(height: 5),
+              LinearProgressIndicator(value: progress / 100),
+            ],
+          );
+        },
+      );
+    }
+
+    if (!needsInvitations) return buildWithInvitations(null);
+
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _pendingInvitationsFor(gathering.id),
+      builder: (context, invitations) => buildWithInvitations(invitations),
+    );
+  }
+
   Stream<List<GatheringModel>>? _gatheringsStream;
 
   String? get currentUserId => FirebaseAuth.instance.currentUser?.uid;
@@ -396,69 +451,7 @@ class _HomePageState extends State<HomePage> {
                                       style: theme.textTheme.titleMedium,
                                     ),
 
-                                      StreamBuilder<
-                                        QuerySnapshot<Map<String, dynamic>>
-                                      >(
-                                        key: ValueKey('${gathering.id}:${gathering.votingEnded}'),
-                                        stream: _votesFor(gathering.id, gathering.votingEnded ? 'place' : 'datetime'),
-                                        builder: (context, votes) {
-                                          if (votes.hasError) {
-                                            return const Text(
-                                              'Unable to load voting progress',
-                                            );
-                                          }
-                                          if (!votes.hasData) {
-                                            return const LinearProgressIndicator();
-                                          }
-                                          if (gathering.votingEnded || gathering.creatorId != userId) {
-                                            final progress = _planningProgress(gathering, votes.data!, null);
-                                            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                              Text('${gathering.votingEnded ? 'Place voting' : 'Date & time voting'} · $progress%'),
-                                              const SizedBox(height: 5),
-                                              LinearProgressIndicator(value: progress / 100),
-                                            ]);
-                                          }
-                                          return StreamBuilder<
-                                            QuerySnapshot<Map<String, dynamic>>
-                                          >(
-                                            stream: _pendingInvitationsFor(
-                                              gathering.id,
-                                            ),
-                                            builder: (context, invitations) {
-                                              if (invitations.hasError) {
-                                                debugPrint(
-                                                  'Failed to load pending invitations: ${invitations.error}',
-                                                );
-                                                return const Text(
-                                                  'Unable to load voting progress',
-                                                );
-                                              }
-                                              if (!invitations.hasData) {
-                                                return const LinearProgressIndicator();
-                                              }
-                                              final progress =
-                                                  _planningProgress(
-                                                    gathering,
-                                                    votes.data!,
-                                                    invitations.data!,
-                                                  );
-                                              return Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    '${gathering.votingEnded ? 'Place voting' : 'Date & time voting'} · $progress%',
-                                                  ),
-                                                  const SizedBox(height: 5),
-                                                  LinearProgressIndicator(
-                                                    value: progress / 100,
-                                                  ),
-                                                ],
-                                              );
-                                            },
-                                          );
-                                        },
-                                      ),
+                                    _planningProgressWidget(gathering, userId),
                                   ],
                                 ),
                               ),
