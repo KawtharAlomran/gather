@@ -39,6 +39,7 @@ class DateVotingRepository {
     final invitations = await _firestore
         .collection('invitations')
         .where('gatheringId', isEqualTo: gatheringId)
+        .where('inviterId', isEqualTo: uid)
         .get();
 
     return _firestore.runTransaction((transaction) async {
@@ -109,6 +110,24 @@ class DateVotingRepository {
         ...update,
         'dateVotingEndedAt': FieldValue.serverTimestamp(),
       });
+      // Notify participants when date voting ends.
+for (final participantId in result.participantIds.toSet()) {
+  if (participantId == uid) continue;
+
+  final notificationRef = _firestore
+      .collection('notifications')
+      .doc('timeVotingEnded_${gatheringId}_$participantId');
+
+  transaction.set(notificationRef, {
+    'receiverId': participantId,
+    'gatheringId': gatheringId,
+    'type': 'timeVotingEnded',
+    'heading': 'Time Voting Ended',
+    'caption': 'The date voting has ended for this gathering.',
+    'date': FieldValue.serverTimestamp(),
+    'isRead': false,
+  });
+}
       for (final invitation in invitationSnapshots) {
         final value = invitation.data();
         if (value == null) continue;

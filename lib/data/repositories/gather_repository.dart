@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../../models/gathering_model.dart';
 import 'preference_repository.dart';
+import 'notification_repository.dart';
 
 // Defines the operations for managing gatherings.
 abstract class GatheringRepository {
@@ -352,12 +353,27 @@ class FirestoreGatheringRepository implements GatheringRepository {
       );
     }
 
-    // Generate a unique gathering document ID.
+    // Read the organizer name once before creating the batch.
+    final organizerDocument = await _firestore
+        .collection('users')
+        .doc(organizerId)
+        .get();
+    final organizerData = organizerDocument.data();
+    final organizerName = [
+      organizerData?['firstName'],
+      organizerData?['lastName'],
+    ]
+        .whereType<String>()
+        .where((name) => name.trim().isNotEmpty)
+        .join(' ');
+
     final gatheringRef = _gatherings.doc();
-
     final batch = _firestore.batch();
+    final notificationRepository = NotificationRepository(
+      firestore: _firestore,
+      auth: _auth,
+    );
 
-    // Save gathering details.
     batch.set(gatheringRef, {
       'title': gatheringTitle,
       'creatorId': organizerId,
@@ -371,28 +387,10 @@ class FirestoreGatheringRepository implements GatheringRepository {
       'votingEnded': false,
     });
 
-    // Create a pending invitation for each recipient.
+    // Create each invitation and its in-app notification together.
     for (final recipientId in recipients) {
-      final invitationId =
-          '${gatheringRef.id}_$recipientId';
-
-      final invitationRef = _invitations.doc(
-        invitationId,
-      );
-      final organizerDocument = await _firestore
-    .collection('users')
-    .doc(organizerId)
-    .get();
-
-    final organizerData = organizerDocument.data();
-
-    final organizerName = [
-      organizerData?['firstName'],
-      organizerData?['lastName'],
-    ]
-        .whereType<String>()
-        .where((name) => name.trim().isNotEmpty)
-        .join(' ');
+      final invitationId = '${gatheringRef.id}_$recipientId';
+      final invitationRef = _invitations.doc(invitationId);
 
       batch.set(invitationRef, {
         'gatheringId': gatheringRef.id,
@@ -403,9 +401,19 @@ class FirestoreGatheringRepository implements GatheringRepository {
         'status': 'pending',
         'createdAt': FieldValue.serverTimestamp(),
       });
+
+      notificationRepository.addNotificationToBatch(
+        batch: batch,
+        notificationId: 'invitation_${gatheringRef.id}_$recipientId',
+        receiverId: recipientId,
+        heading: 'New Invitation',
+        caption: '$organizerName invited you to $gatheringTitle',
+        type: 'invitation',
+        gatheringId: gatheringRef.id,
+      );
     }
 
-    // Save the gathering and invitations atomically.
+    // Either all documents are written or none are written.
     await batch.commit();
 
     return Gathering(
