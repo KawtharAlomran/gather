@@ -14,7 +14,7 @@ class VoteRepository {
     FirebaseFirestore? firestore,
     FirebaseAuth? auth,
   }) : _firestore = firestore ?? FirebaseFirestore.instance,
-       _auth = auth ?? FirebaseAuth.instance;
+        _auth = auth ?? FirebaseAuth.instance;
 
   // Save or replace the user's vote.
   Future<void> saveVote({
@@ -115,9 +115,11 @@ class VoteRepository {
   Future<void> deleteVote({
     required String gatheringId,
     required String userId,
+    required String targetId,
     required String targetType,
   }) async {
-    final voteId = '${gatheringId}_${userId}_$targetType';
+    final voteId =
+        '${gatheringId}_${userId}_${targetType}_$targetId';
 
     await _firestore.runTransaction((transaction) async {
       await _checkVotingAccess(
