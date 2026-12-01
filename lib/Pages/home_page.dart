@@ -62,12 +62,12 @@ class _HomePageState extends State<HomePage> {
   int _planningProgress(
     GatheringModel gathering,
     QuerySnapshot<Map<String, dynamic>> votes,
-    QuerySnapshot<Map<String, dynamic>>? invitations,
+    QuerySnapshot<Map<String, dynamic>> invitations,
   ) {
     final participants = (_participantIds[gathering.id] ?? []).toSet();
     final expectedParticipants = {
       ...participants,
-      if (!gathering.votingEnded && invitations != null) ...invitations.docs
+      ...invitations.docs
           .map((doc) => doc.data()['inviteeId'])
           .whereType<String>()
           .where((id) => id.trim().isNotEmpty),
@@ -87,58 +87,41 @@ class _HomePageState extends State<HomePage> {
     return (100 * voters.length / expectedParticipants.length).round();
   }
 
-  Widget _planningProgressWidget(GatheringModel gathering, String userId) {
-    final needsInvitations =
-        !gathering.votingEnded && gathering.creatorId == userId;
-
-    Widget buildWithInvitations(
-      AsyncSnapshot<QuerySnapshot<Map<String, dynamic>>>? invitations,
-    ) {
-      return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        key: ValueKey('${gathering.id}:${gathering.votingEnded}'),
-        stream: _votesFor(
-          gathering.id,
-          gathering.votingEnded ? 'place' : 'datetime',
-        ),
-        builder: (context, votes) {
-          if (votes.hasError) {
-            return const Text('Unable to load voting progress');
-          }
-          if (invitations?.hasError ?? false) {
-            debugPrint(
-              'Failed to load pending invitations: ${invitations!.error}',
-            );
-            return const Text('Unable to load voting progress');
-          }
-          if (!votes.hasData ||
-              (needsInvitations && !(invitations?.hasData ?? false))) {
-            return const LinearProgressIndicator();
-          }
-
-          final progress = _planningProgress(
-            gathering,
-            votes.data!,
-            invitations?.data,
-          );
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${gathering.votingEnded ? 'Place voting' : 'Date & time voting'} · $progress%',
-              ),
-              const SizedBox(height: 5),
-              LinearProgressIndicator(value: progress / 100),
-            ],
-          );
-        },
-      );
-    }
-
-    if (!needsInvitations) return buildWithInvitations(null);
+  Widget _planningProgressWidget(GatheringModel gathering) {
+    final targetType = gathering.votingEnded ? 'place' : 'datetime';
+    final label = gathering.votingEnded ? 'Place voting' : 'Date & time voting';
 
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _pendingInvitationsFor(gathering.id),
-      builder: (context, invitations) => buildWithInvitations(invitations),
+      builder: (context, invitations) {
+        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          key: ValueKey('${gathering.id}:$targetType'),
+          stream: _votesFor(gathering.id, targetType),
+          builder: (context, votes) {
+            if (votes.hasError || invitations.hasError) {
+              debugPrint('Voting progress error: ${votes.error ?? invitations.error}');
+              return Text('$label · Unable to load');
+            }
+            if (!votes.hasData || !invitations.hasData) {
+              return Text('$label · Loading…');
+            }
+
+            final progress = _planningProgress(
+              gathering,
+              votes.data!,
+              invitations.data!,
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('$label · $progress%'),
+                const SizedBox(height: 5),
+                LinearProgressIndicator(value: progress / 100),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 
@@ -237,11 +220,7 @@ class _HomePageState extends State<HomePage> {
           ),
         );
       },
-      onChanged: (_) {
-        if (mounted) {
-          setState(() {});
-        }
-      },
+      onChanged: (_) {},
       onLeaveGathering: _leaveGathering,
     );
   }
@@ -437,6 +416,7 @@ class _HomePageState extends State<HomePage> {
 
                     for (final gathering in planning)
                       Padding(
+                        key: ValueKey(gathering.id),
                         padding: const EdgeInsets.only(bottom: 10),
                         child: AppCard(
                           onTap: () => _openGathering(gathering),
@@ -451,7 +431,7 @@ class _HomePageState extends State<HomePage> {
                                       style: theme.textTheme.titleMedium,
                                     ),
 
-                                    _planningProgressWidget(gathering, userId),
+                                    _planningProgressWidget(gathering),
                                   ],
                                 ),
                               ),
