@@ -5,7 +5,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:gather/models/place_model.dart';
 import 'package:gather/shared_widgets/app_card.dart';
 import 'package:gather/shared_widgets/app_button.dart';
-
 import '../data/repositories/openstreetmap_repository.dart';
 import '../data/repositories/vote_repository.dart';
 import '../data/repositories/preference_repository.dart';

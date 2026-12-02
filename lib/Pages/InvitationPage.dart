@@ -1,13 +1,9 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
-
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' hide User;
-
 import '../models/invitation_model.dart';
-
 import '../data/repositories/invitation_repository.dart';
-
 import '../shared_widgets/app_card.dart';
 import '../shared_widgets/app_button.dart';
 import '../shared_widgets/app_dialog.dart';
