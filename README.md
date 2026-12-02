@@ -6,7 +6,7 @@ Gather is a Flutter mobile application that helps users plan group gatherings in
 
 Planning a group gathering can be difficult because people may have different schedules, locations, preferences, and budgets. Gather provides a shared application where users can create gatherings, invite others, share their preferences, and participate in group decisions.
 
-## setup/run steps
+## Setup/Run Steps
 1. Clone the repository:
 git clone https://github.com/KawtharAlomran/gather.git
 
@@ -19,6 +19,9 @@ flutter run
 4. Use the following test account:
 - Email: nour@example.com
 - Password: gather123
+
+### Firebase configuration:   
+    The application is connected to Firebase Authentication and Cloud Firestore through the generated `firebase_options.dart` configuration. No Firebase service-account keys or private credentials are included in the repository. A dedicated test account is provided above for demonstration purposes.
 
 ## Implemented Phase 3 features
 
