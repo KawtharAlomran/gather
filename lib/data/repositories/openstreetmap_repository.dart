@@ -54,7 +54,7 @@ relation["$key"="$value"](around:$radius,$latitude,$longitude);
 (
   $filters
 );
-out center tags;
+out 5 tags;
 ''';
   }
 

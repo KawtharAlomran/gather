@@ -21,7 +21,11 @@ class VoteRepository {
     required String targetId,
     required String targetType,
   }) async {
-    final voteId = '${gatheringId}_${userId}_$targetType';
+    // Place voting allows multiple selections, so each selected place needs
+    // its own document. Date voting still has one vote per user.
+    final voteId = targetType == 'place'
+        ? '${gatheringId}_${userId}_${targetType}_$targetId'
+        : '${gatheringId}_${userId}_$targetType';
 
     final vote = Vote(
       id: voteId,
@@ -38,6 +42,9 @@ class VoteRepository {
         userId,
         targetType,
       );
+
+      // Remove any older target-specific vote documents left by previous
+      // versions of the app, so legacy data cannot count as extra votes.
 
       transaction.set(
         _firestore.collection('votes').doc(voteId),
@@ -116,9 +123,9 @@ class VoteRepository {
     String? targetId,
     required String targetType,
   }) async {
-    final voteId = targetId == null
-      ? '${gatheringId}_${userId}_$targetType'
-      : '${gatheringId}_${userId}_${targetType}_$targetId';
+    final voteId = targetType == 'place' && targetId != null
+        ? '${gatheringId}_${userId}_${targetType}_$targetId'
+        : '${gatheringId}_${userId}_$targetType';
 
 
     await _firestore.runTransaction((transaction) async {

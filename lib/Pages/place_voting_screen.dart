@@ -215,10 +215,12 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
   Future<List<Place>> _loadUserSuggestedPlaces() async {
     final suggestions = <Place>[];
 
+    // Preferences are saved in the top-level collection with a
+    // gathering-specific document ID, for example:
+    // preferences/{gatheringId}_{userId}.
     final snapshot = await FirebaseFirestore.instance
-        .collection('gatherings')
-        .doc(gatheringId)
         .collection('preferences')
+        .where('gatheringId', isEqualTo: gatheringId)
         .get();
 
     debugPrint(
@@ -228,37 +230,46 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
     for (final document in snapshot.docs) {
       final data = document.data();
 
-      final latitude = (data['latitude'] as num?)?.toDouble();
-      final longitude = (data['longitude'] as num?)?.toDouble();
+      // Suggested places come only from the locations entered in the user's
+      // preferences. Do not use the user's saved latitude/longitude here.
+      final suggestedLocations = List<String>.from(
+        data['suggestedLocations'] ?? const [],
+      );
+      if (suggestedLocations.isEmpty) continue;
 
-      if (latitude == null || longitude == null) {
-        debugPrint(
-          'Missing coordinates in document ${document.id}',
+      final userId = data['userId']?.toString();
+      final userSnapshot = userId == null
+          ? null
+          : await FirebaseFirestore.instance
+              .collection('users')
+              .doc(userId)
+              .get();
+      final userData = userSnapshot?.data();
+      final firstName = (userData?['firstName'] ?? '').toString().trim();
+      final displayName = (userData?['displayName'] ?? '').toString().trim();
+      final name = firstName.isNotEmpty
+          ? firstName
+          : (displayName.isNotEmpty ? displayName.split(' ').first : 'User');
+
+      for (var index = 0; index < suggestedLocations.length; index++) {
+        final location = suggestedLocations[index].trim();
+        if (location.isEmpty) continue;
+
+        suggestions.add(
+          Place(
+            placeId: 'user_${document.id}_$index',
+            name: '$name suggested location',
+            category: 'Suggested place',
+            address: location,
+            // These are not used to determine the suggested location.
+            latitude: 0,
+            longitude: 0,
+            source: 'user',
+          ),
         );
-        continue;
+
+        debugPrint('Added suggested place: $name suggested location - $location');
       }
-
-      final suggestedLocations =
-          List<String>.from(data['suggestedLocations'] ?? []);
-
-      final address = suggestedLocations.join(', ');
-
-      suggestions.add(
-        Place(
-          placeId: 'user_${document.id}',
-          name: 'User suggested place',
-          category: 'Suggested place',
-          address: address,
-          latitude: latitude,
-          longitude: longitude,
-          source: 'user',
-        ),
-      );
-
-      debugPrint(
-        'Added suggested place: $address '
-        '($latitude, $longitude)',
-      );
     }
 
     debugPrint(
@@ -344,9 +355,7 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
       if (!mounted) return;
 
       setState(() {
-        votedPlaceIds = userVotes
-            .map((vote) => vote.targetId)
-            .toSet();
+        votedPlaceIds = userVotes.map((vote) => vote.targetId).toSet();
       });
 
       debugPrint(
@@ -505,11 +514,12 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
             place.address.isNotEmpty ? place.address : 'Address unavailable',
           ),
 
-          _infoRow(
-            Icons.map_outlined,
-            '${place.latitude.toStringAsFixed(5)}, '
-            '${place.longitude.toStringAsFixed(5)}',
-          ),
+          if (place.source != 'user')
+            _infoRow(
+              Icons.map_outlined,
+              '${place.latitude.toStringAsFixed(5)}, '
+              '${place.longitude.toStringAsFixed(5)}',
+            ),
 
           if (place.cuisine != null && place.cuisine!.isNotEmpty)
             _infoRow(Icons.restaurant_menu, place.cuisine!),
