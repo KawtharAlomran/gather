@@ -1,14 +1,33 @@
 import 'package:flutter/material.dart';
+import '../data/repositories/gather_repository.dart';
 import '../models/gathering_model.dart';
 import '../shared_widgets/app_card.dart';
 import '../shared_widgets/app_message.dart';
 import '../shared_widgets/gathering_detail_widgets.dart';
 
 /// Standalone confirmed-details screen. Not connected to Home navigation.
-class ConfirmedGatheringPage extends StatelessWidget {
+class ConfirmedGatheringPage extends StatefulWidget {
   final GatheringModel gathering;
   final Future<void> Function(GatheringModel)? onLeaveGathering;
   const ConfirmedGatheringPage({super.key, required this.gathering, this.onLeaveGathering});
+
+  @override
+  State<ConfirmedGatheringPage> createState() => _ConfirmedGatheringPageState();
+}
+
+class _ConfirmedGatheringPageState extends State<ConfirmedGatheringPage> {
+  GatheringModel get gathering => widget.gathering;
+  Future<void> Function(GatheringModel)? get onLeaveGathering => widget.onLeaveGathering;
+  Future<String>? _creatorName;
+
+  @override
+  void didUpdateWidget(covariant ConfirmedGatheringPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.gathering.id != gathering.id ||
+        oldWidget.gathering.creatorId != gathering.creatorId) {
+      _creatorName = null;
+    }
+  }
 
   Future<void> _leave(BuildContext context) async {
     if (!await confirmLeaveGathering(context) || !context.mounted) return;
@@ -35,7 +54,16 @@ class ConfirmedGatheringPage extends StatelessWidget {
         Padding(padding: const EdgeInsets.all(16), child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Created by ${gathering.createdBy}', style: theme.textTheme.bodySmall),
+            FutureBuilder<String>(
+              future: _creatorName ??= getGatheringCreatorName(
+                gatheringId: gathering.id,
+                creatorId: gathering.creatorId,
+              ),
+              builder: (context, snapshot) => Text(
+                'Created by ${snapshot.data ?? (snapshot.hasError ? 'Name unavailable' : 'Loading...')}',
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
             const SizedBox(height: 8),
             Text(gathering.title, style: theme.textTheme.titleLarge),
             const SizedBox(height: 10),

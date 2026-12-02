@@ -348,8 +348,12 @@ Future<GatheringModel> _hydrateGathering(
       // A private or missing directory profile must not block Home.
     }
   }
-  data['createdBy'] ??= creatorId == uid ? 'You' : 'Name unavailable';
-  final base = GatheringModel.fromJson({...data, 'id': doc.id});
+if (data['createdBy'] == null ||
+    data['createdBy'].toString().trim().isEmpty) {
+  data['createdBy'] = creatorId == uid
+      ? 'You'
+      : 'Name unavailable';
+}  final base = GatheringModel.fromJson({...data, 'id': doc.id});
   final options = await loadDateOptions(base);
   final gathering = GatheringModel.fromJson({...data, 'id': doc.id,
     'dateOptions': options.map((o) => {...o.toJson(), 'label': o.label}).toList(),
@@ -387,4 +391,66 @@ Stream<int> watchPlanningProgress(GatheringModel gathering) {
     applyDateVotes(gathering, snapshot.docs.map((doc) => doc.data()), uid);
     return gathering.planningProgress;
   });
+}
+
+// Retrieve the creator name independently of the gathering model.
+Future<String> getGatheringCreatorName({
+  required String gatheringId,
+  required String creatorId,
+}) async {
+  final firestore = FirebaseFirestore.instance;
+  final uid = FirebaseAuth.instance.currentUser?.uid;
+
+  // Read the authoritative creator ID, even if the UI model is incomplete.
+  try {
+    final document = await firestore.collection('gatherings').doc(gatheringId).get();
+    final storedId = document.data()?['creatorId'];
+    if (storedId is String && storedId.trim().isNotEmpty) {
+      creatorId = storedId;
+    }
+  } on FirebaseException catch (e) {
+    print('Gathering creator ID error: ${e.code}');
+  }
+  if (uid != null && uid == creatorId) return 'you';
+
+  if (creatorId.isNotEmpty) {
+    try {
+      final profile = await firestore
+          .collection('user_directory')
+          .doc(creatorId)
+          .get();
+      final data = profile.data();
+      final name = data?['displayName'];
+      if (name is String && name.trim().isNotEmpty) {
+        return name.trim();
+      }
+      final fullName = [data?['firstName'], data?['lastName']]
+          .whereType<String>().map((s) => s.trim())
+          .where((s) => s.isNotEmpty).join(' ');
+      if (fullName.isNotEmpty) return fullName;
+    } on FirebaseException catch (e) {
+      print('Creator profile error: ${e.code}');
+    }
+  }
+
+  if (uid != null) {
+    try {
+      final invitation = await firestore
+          .collection('invitations')
+          .doc('${gatheringId}_$uid')
+          .get();
+      final data = invitation.data();
+      final name = data?['inviterName'];
+      if (creatorId.isNotEmpty && data?['inviterId'] != creatorId) {
+        return 'Name unavailable';
+      }
+      if (name is String && name.trim().isNotEmpty) {
+        return name.trim();
+      }
+    } on FirebaseException catch (e) {
+      print('Invitation error: ${e.code}');
+    }
+  }
+
+  return 'Name unavailable';
 }
