@@ -43,9 +43,6 @@ class VoteRepository {
         targetType,
       );
 
-      // Remove any older target-specific vote documents left by previous
-      // versions of the app, so legacy data cannot count as extra votes.
-
       transaction.set(
         _firestore.collection('votes').doc(voteId),
         {
@@ -205,6 +202,13 @@ class VoteRepository {
         .collection('gatherings')
         .doc(gatheringId);
 
+    // Place voting allows several selections per participant. Load all place
+    // votes instead of looking for one canonical vote document per user.
+    final allPlaceVotes = await getVotes(
+      gatheringId,
+      targetType: 'place',
+    );
+
     await _firestore.runTransaction((transaction) async {
       final snapshot = await transaction.get(ref);
       final data = snapshot.data();
@@ -244,30 +248,13 @@ class VoteRepository {
             data['participantIds'] ?? [],
           ).toSet();
 
-      // Read all votes before performing writes.
-      for (final uid in participantIds) {
-        final voteSnapshot = await transaction.get(
-          _firestore
-              .collection('votes')
-              .doc('${gatheringId}_${uid}_place'),
-        );
+      // Count every valid place selected by every participant.
+      for (final vote in allPlaceVotes) {
+        final uid = vote.userId;
+        if (!participantIds.contains(uid)) continue;
 
-        final vote = voteSnapshot.data();
-
-        if (vote == null ||
-            vote['userId'] != uid ||
-            vote['gatheringId'] != gatheringId ||
-            vote['targetType'] != 'place') {
-          continue;
-        }
-
-        final id = vote['targetId'];
-
-        if (id is! String ||
-            id.isEmpty ||
-            id.contains('/')) {
-          continue;
-        }
+        final id = vote.targetId;
+        if (id.isEmpty || id.contains('/')) continue;
 
         final placeSnapshot = await transaction.get(
           ref.collection('places').doc(id),
