@@ -16,125 +16,131 @@ class OpenStreetMapRepository {
     'Gym': ['leisure=fitness_centre'],
   };
 
-  String _buildQuery({
-    required double latitude,
-    required double longitude,
-    required int radius,
-    required List<String> activityTypes,
-  }) {
-    final tags = <String>{};
-
-    for (final activity in activityTypes) {
-      final activityTag = activityTags[activity];
-
-      if (activityTag != null) {
-        tags.addAll(activityTag);
-      }
-    }
-
-    // Fallback if no activity matches the mapping.
-    if (tags.isEmpty) {
-      tags.add('amenity=restaurant');
-    }
-
-    final filters = tags.map((tag) {
-      final parts = tag.split('=');
-      final key = parts[0];
-      final value = parts[1];
-
-      return '''
-node["$key"="$value"](around:$radius,$latitude,$longitude);
-way["$key"="$value"](around:$radius,$latitude,$longitude);
-relation["$key"="$value"](around:$radius,$latitude,$longitude);
-''';
-    }).join('\n');
-
-    return '''
-[out:json][timeout:25];
-(
-  $filters
-);
-out 5 tags;
-''';
-  }
-
   Future<List<Place>> searchNearbyPlaces({
     required double latitude,
     required double longitude,
     required List<String> activityTypes,
   }) async {
-    final query = _buildQuery(
-      latitude: latitude,
-      longitude: longitude,
-      radius: 1000,
-      activityTypes: activityTypes,
-    );
+    final results = <Place>[];
 
-    final uri = Uri.https(
-      'overpass.kumi.systems',
-      '/api/interpreter',
-      {'data': query},
-    );
+    for (final activity in activityTypes) {
+      final tags = activityTags[activity] ?? ['amenity=restaurant'];
 
-    final response = await http.get(
-      uri,
-      headers: {
-        'Accept': 'application/json',
-        'User-Agent': 'GatherApp/1.0',
-      },
-    ).timeout(const Duration(seconds: 60));
+      final filters = tags.map((tag) {
+        final parts = tag.split('=');
+        final key = parts[0];
+        final value = parts[1];
 
-    debugPrint('Status code: ${response.statusCode}');
+        return '''
+  node["$key"="$value"](around:1000,$latitude,$longitude);
+  way["$key"="$value"](around:1000,$latitude,$longitude);
+  relation["$key"="$value"](around:1000,$latitude,$longitude);
+  ''';
+      }).join('\n');
 
-    if (response.statusCode != 200) {
-      throw Exception(
-        'OpenStreetMap error: ${response.statusCode}',
+      final query = '''
+  [out:json][timeout:25];
+  (
+    $filters
+  );
+  out 3 center tags;
+  ''';
+
+      final uri = Uri.https(
+        'overpass.kumi.systems',
+        '/api/interpreter',
+        {'data': query},
       );
+
+      try {
+        final response = await http
+            .get(
+              uri,
+              headers: {
+                'Accept': 'application/json',
+                'User-Agent': 'GatherApp/1.0',
+              },
+            )
+            .timeout(const Duration(seconds: 15));
+
+        if (response.statusCode != 200) continue;
+
+        final json = jsonDecode(response.body);
+        final elements = List<dynamic>.from(json['elements'] ?? []);
+
+        results.addAll(
+          elements.map<Place>(_convertToPlace),
+        );
+      } catch (error) {
+        debugPrint('Could not load $activity places: $error');
+      }
     }
 
-    final json = jsonDecode(response.body);
-    final elements = List<dynamic>.from(json['elements'] ?? []);
-
-    return elements.map<Place>(_convertToPlace).toList();
+    return results;
   }
 
   Future<List<Place>> searchNearbyPlacesFromBackup({
-    required double latitude,
-    required double longitude,
-    required List<String> activityTypes,
-  }) async {
-    final query = _buildQuery(
-      latitude: latitude,
-      longitude: longitude,
-      radius: 3000,
-      activityTypes: activityTypes,
+      required double latitude,
+      required double longitude,
+      required List<String> activityTypes,
+    }) async {
+      final results = <Place>[];
+
+      for (final activity in activityTypes) {
+        final tags = activityTags[activity] ?? ['amenity=restaurant'];
+
+        final filters = tags.map((tag) {
+          final parts = tag.split('=');
+          final key = parts[0];
+          final value = parts[1];
+
+          return '''
+    node["$key"="$value"](around:3000,$latitude,$longitude);
+    way["$key"="$value"](around:3000,$latitude,$longitude);
+    relation["$key"="$value"](around:3000,$latitude,$longitude);
+    ''';
+        }).join('\n');
+
+        final query = '''
+    [out:json][timeout:25];
+    (
+      $filters
     );
+    out 3 center tags;
+    ''';
 
-    final uri = Uri.https(
-      'overpass-api.de',
-      '/api/interpreter',
-      {'data': query},
-    );
+        final uri = Uri.https(
+          'overpass-api.de',
+          '/api/interpreter',
+          {'data': query},
+        );
 
-    final response = await http.get(
-      uri,
-      headers: {
-        'Accept': 'application/json',
-        'User-Agent': 'GatherApp/1.0',
-      },
-    ).timeout(const Duration(seconds: 60));
+        final response = await http
+            .get(
+              uri,
+              headers: {
+                'Accept': 'application/json',
+                'User-Agent': 'GatherApp/1.0',
+              },
+            )
+            .timeout(const Duration(seconds: 15));
 
-    if (response.statusCode != 200) {
-      throw Exception(
-        'Backup OpenStreetMap error: ${response.statusCode}',
-      );
+        if (response.statusCode != 200) {
+          throw Exception(
+            'Backup OpenStreetMap error: ${response.statusCode}',
+          );
+        }
+
+        final json = jsonDecode(response.body);
+        final elements = List<dynamic>.from(json['elements'] ?? []);
+
+        results.addAll(
+          elements.map<Place>(_convertToPlace),
+        );
+      }
+
+      return results;
     }
-
-    final json = jsonDecode(response.body);
-    final elements = List<dynamic>.from(json['elements'] ?? []);
-
-    return elements.map<Place>(_convertToPlace).toList();
-  }
 
   Place _convertToPlace(dynamic item) {
     final tags = Map<String, dynamic>.from(
