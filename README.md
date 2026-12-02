@@ -21,14 +21,18 @@ flutter run
 - Password: gather123
 
 ## Implemented Phase 3 features
-- Login and sign up
-- Creating new gather
-- Collecting members’ locations, preferences and activities
-- Displaying the final gathering plan in one organized place
-- Profile page
-- Adding and deleting friends 
-- Accepting/ rejecting invitations 
-- Viewing notifications 
+
+- User registration, login, and password reset.
+- Creating and managing gatherings.
+- Searching for users and sending invitations.
+- Accepting and declining invitations.
+- Adding and removing friends.
+- Collecting participants' locations, preferences, and activities.
+- Date and place voting.
+- Finalizing gathering dates and places.
+- Displaying gathering participants and final plans.
+- Managing user profiles.
+- Viewing, reading, and deleting in-app notifications.
 
 ## Packages and purpose
 
@@ -36,16 +40,32 @@ The following packages are included in the Flutter project.
  
 ### Dependencies
  
+## Packages and Purpose
+
 | Package | Purpose |
 |---|---|
 | `flutter` | Builds the mobile application and provides UI components. |
 | `crypto` | Provides cryptographic hashing functions. |
-| `table_calendar` | Provides an interactive calendar for selecting dates. |
+| `table_calendar` | Provides interactive calendar components for date selection. |
 | `cupertino_icons` | Provides iOS-style icons. |
-| `flutter_map` | Displays interactive maps in Flutter. |
-| `latlong2` | Represents geographical coordinates and supports distance calculations. |
-| `geocoding` | Converts addresses into coordinates and coordinates into addresses. |
+| `flutter_map` | Displays interactive maps. |
+| `latlong2` | Handles geographical coordinates and distance calculations. |
+| `geocoding` | Converts addresses into coordinates and vice versa. |
 | `geolocator` | Retrieves device location and manages location permissions. |
+| `firebase_core` | Initializes Firebase services. |
+| `firebase_auth` | Handles user registration, login, and authentication. |
+| `cloud_firestore` | Stores, retrieves, and updates application data. |
+| `firebase_storage` | Provides cloud storage for files and images. |
+| `cloud_functions` | Enables communication with Firebase Cloud Functions. |
+| `http` | Handles HTTP requests to external APIs. |
+| `url_launcher` | Opens external URLs and supported applications. |
+
+### Development Dependencies
+
+| Package | Purpose |
+|---|---|
+| `flutter_test` | Provides tools for testing Flutter applications. |
+| `flutter_lints` | Provides recommended Dart and Flutter coding standards. |
 
 ### Built-in Dart and Flutter Libraries
  
@@ -57,22 +77,25 @@ The following packages are included in the Flutter project.
 | `dart:async` | Supports asynchronous operations and timers. |
 | `dart:math` | Provides random number generation for temporary invitation links. |
 
-## Data source
-The application includes main data models:
+## Data Source
 
-- `User`: Stores user information such as name, and email.
-- `Gathering`: Stores gathering information such as id, title, creator email, and participants.
-- `Place`: Stores information about suggested or selected places.
-- `Vote`: Stores a user's vote for a specific gathering option.
-- `Invitation`: Stores the invitations sends by inviters
-- `Notification`: Store the notification related to the gatherings
-- `Preference`: Store the user preference for the gathering 
-- `Attendee`: Store the users who accepted the gathering
+Gather uses Firebase Authentication and Cloud Firestore as its backend. 
 
-The application currently uses local JSON files as its data source. Repository classes, including UserRepository, InvitationRepository, and GatheringRepository, are used to retrieve and manage application data. This separation allows the data source to be replaced with a backend API in the next phase without major changes to the UI.
+**Firebase Authentication** handles account registration, login, password resets, and unique user IDs (UIDs). These UIDs link authenticated users to their Firestore records.
+
+**Cloud Firestore** stores the application's data in collections:
+
+- **`users`:** Private user profiles, names, email addresses, account settings, and saved friend IDs.
+- **`user_directory`:** Searchable names and email addresses used to find registered users for invitations and friends lists.
+- **`gatherings`:** Gathering titles, organizers, participant IDs, budgets, activities, date ranges, planning status, and finalized voting results.
+- **`invitations`:** Inviter and invitee IDs, related gathering IDs, invitation details, and statuses such as pending, accepted, and declined.
+- **`preferences`:** User planning preferences, including availability and location-related choices. Some gathering-specific preferences are stored in subcollections.
+- **`votes`:** Votes cast by participants for date/time options and places.
+- **`notifications`:** In-app invitation and voting notifications, including each recipient and read status.
 
 ## known issues
-Currently there is no issues 
+- Email search currently requires entering a complete email address.
+- Notifications are available inside the application only; push notifications are not implemented.
 
 ## AI-use disclosure
 AI tools were used as supplementary support during the development of this project. They assisted with explaining Flutter concepts, suggesting code structure, identifying and resolving minor errors. All generated suggestions were reviewed, adapted, tested, and integrated by the team. The team remains responsible for the final implementation and submitted work.
