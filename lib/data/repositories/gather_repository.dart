@@ -1,10 +1,5 @@
-
-import 'dart:convert';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/services.dart';
-
 import '../../models/gathering_model.dart';
 import 'preference_repository.dart';
 import 'notification_repository.dart';
@@ -30,131 +25,6 @@ abstract class GatheringRepository {
     required List<String> activities,
     required List<String> inviteeIds,
   });
-}
-
-// --------------------------------------------------
-// Mock Gathering Repository
-// Temporary implementation for older screens.
-// --------------------------------------------------
-
-class MockGatheringRepository implements GatheringRepository {
-  List<Gathering>? _gatherings;
-
-  // Load gatherings from JSON once per repository instance.
-  Future<void> _loadGatherings() async {
-    if (_gatherings != null) return;
-
-    final jsonString = await rootBundle.loadString(
-      'lib/data/gatherings.json',
-    );
-
-    final List<dynamic> jsonData = jsonDecode(jsonString);
-
-    _gatherings = jsonData
-        .map(
-          (item) => Gathering.fromJson(
-            item as Map<String, dynamic>,
-          ),
-        )
-        .toList();
-  }
-
-  @override
-  Future<List<Gathering>> getGatherings() async {
-    await _loadGatherings();
-    return List.unmodifiable(_gatherings!);
-  }
-
-  @override
-  Future<Gathering?> getGatheringById(
-    String gatheringId,
-  ) async {
-    await _loadGatherings();
-
-    for (final gathering in _gatherings!) {
-      if (gathering.id == gatheringId) {
-        return gathering;
-      }
-    }
-
-    return null;
-  }
-
-  @override
-  Future<Gathering> createGathering(
-    Gathering gathering,
-  ) async {
-    await _loadGatherings();
-
-    final exists = _gatherings!.any(
-      (item) => item.id == gathering.id,
-    );
-
-    if (exists) {
-      throw StateError(
-        'Gathering already exists: ${gathering.id}',
-      );
-    }
-
-    _gatherings!.add(gathering);
-
-    return gathering;
-  }
-
-  @override
-  Future<Gathering> updateGathering(
-    Gathering gathering,
-  ) async {
-    await _loadGatherings();
-
-    final index = _gatherings!.indexWhere(
-      (item) => item.id == gathering.id,
-    );
-
-    if (index == -1) {
-      throw StateError(
-        'Gathering not found: ${gathering.id}',
-      );
-    }
-
-    _gatherings![index] = gathering;
-
-    return gathering;
-  }
-
-  @override
-  Future<void> deleteGathering(
-    String gatheringId,
-  ) async {
-    await _loadGatherings();
-
-    final index = _gatherings!.indexWhere(
-      (item) => item.id == gatheringId,
-    );
-
-    if (index == -1) {
-      throw StateError(
-        'Gathering not found: $gatheringId',
-      );
-    }
-
-    _gatherings!.removeAt(index);
-  }
-
-  @override
-  Future<Gathering> createGatheringWithInvitations({
-    required String title,
-    required DateTime startDate,
-    required DateTime endDate,
-    required double minBudget,
-    required double maxBudget,
-    required List<String> activities,
-    required List<String> inviteeIds,
-  }) {
-    throw UnsupportedError(
-      'Mock repository does not support sending invitations.',
-    );
-  }
 }
 
 // --------------------------------------------------
@@ -473,8 +343,12 @@ Future<GatheringModel> _hydrateGathering(
       // A private or missing directory profile must not block Home.
     }
   }
-  data['createdBy'] ??= creatorId == uid ? 'You' : 'Name unavailable';
-  final base = GatheringModel.fromJson({...data, 'id': doc.id});
+if (data['createdBy'] == null ||
+    data['createdBy'].toString().trim().isEmpty) {
+  data['createdBy'] = creatorId == uid
+      ? 'You'
+      : 'Name unavailable';
+}  final base = GatheringModel.fromJson({...data, 'id': doc.id});
   final options = await loadDateOptions(base);
   final gathering = GatheringModel.fromJson({...data, 'id': doc.id,
     'dateOptions': options.map((o) => {...o.toJson(), 'label': o.label}).toList(),
@@ -512,4 +386,66 @@ Stream<int> watchPlanningProgress(GatheringModel gathering) {
     applyDateVotes(gathering, snapshot.docs.map((doc) => doc.data()), uid);
     return gathering.planningProgress;
   });
+}
+
+// Retrieve the creator name independently of the gathering model.
+Future<String> getGatheringCreatorName({
+  required String gatheringId,
+  required String creatorId,
+}) async {
+  final firestore = FirebaseFirestore.instance;
+  final uid = FirebaseAuth.instance.currentUser?.uid;
+
+  // Read the authoritative creator ID, even if the UI model is incomplete.
+  try {
+    final document = await firestore.collection('gatherings').doc(gatheringId).get();
+    final storedId = document.data()?['creatorId'];
+    if (storedId is String && storedId.trim().isNotEmpty) {
+      creatorId = storedId;
+    }
+  } on FirebaseException catch (e) {
+    print('Gathering creator ID error: ${e.code}');
+  }
+  if (uid != null && uid == creatorId) return 'you';
+
+  if (creatorId.isNotEmpty) {
+    try {
+      final profile = await firestore
+          .collection('user_directory')
+          .doc(creatorId)
+          .get();
+      final data = profile.data();
+      final name = data?['displayName'];
+      if (name is String && name.trim().isNotEmpty) {
+        return name.trim();
+      }
+      final fullName = [data?['firstName'], data?['lastName']]
+          .whereType<String>().map((s) => s.trim())
+          .where((s) => s.isNotEmpty).join(' ');
+      if (fullName.isNotEmpty) return fullName;
+    } on FirebaseException catch (e) {
+      print('Creator profile error: ${e.code}');
+    }
+  }
+
+  if (uid != null) {
+    try {
+      final invitation = await firestore
+          .collection('invitations')
+          .doc('${gatheringId}_$uid')
+          .get();
+      final data = invitation.data();
+      final name = data?['inviterName'];
+      if (creatorId.isNotEmpty && data?['inviterId'] != creatorId) {
+        return 'Name unavailable';
+      }
+      if (name is String && name.trim().isNotEmpty) {
+        return name.trim();
+      }
+    } on FirebaseException catch (e) {
+      print('Invitation error: ${e.code}');
+    }
+  }
+
+  return 'Name unavailable';
 }

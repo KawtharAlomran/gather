@@ -1,5 +1,3 @@
-
-
 class AttendeeModel {
   final String id;
   final String name;

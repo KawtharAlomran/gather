@@ -4,17 +4,14 @@
 
 import 'dart:async';
 import 'time_preference_screen.dart';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-
 import '../shared_widgets/app_button.dart';
-
 import 'package:firebase_auth/firebase_auth.dart';
-
 import '../models/vote_model.dart';
 import '../data/repositories/vote_repository.dart';
 import '../data/repositories/preference_repository.dart';
+import '../data/repositories/gather_repository.dart';
 
 import '../models/gathering_model.dart';
 import '../shared_widgets/app_card.dart';
@@ -61,6 +58,12 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
       _preferencesCompleted &&
       _preferencesUserId == FirebaseAuth.instance.currentUser?.uid;
   late GatheringModel _gathering;
+  Future<String>? _creatorName;
+  Future<String> get _creatorNameFuture => _creatorName ??=
+      getGatheringCreatorName(
+        gatheringId: widget.gathering.id,
+        creatorId: widget.gathering.creatorId,
+      );
   bool _excluded = false;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
   _gatheringSubscription;
@@ -69,6 +72,10 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
   void initState() {
     super.initState();
     _gathering = widget.gathering;
+    _creatorName = getGatheringCreatorName(
+      gatheringId: _gathering.id,
+      creatorId: _gathering.creatorId,
+    );
     _watchPreferences();
     _dateOptions = watchDateOptions(widget.gathering);
     _votes = _repository.watchVotes(
@@ -382,9 +389,14 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'Created by ${gathering.createdBy}',
-                    style: theme.textTheme.bodySmall,
+                  FutureBuilder<String>(
+                    future: _creatorNameFuture,
+                    builder: (context, snapshot) {
+                      return Text(
+                        'Created by ${snapshot.data ?? (snapshot.hasError ? 'Name unavailable' : 'Loading...')}',
+                        style: theme.textTheme.bodySmall,
+                      );
+                    },
                   ),
                   const SizedBox(height: 6),
                   Text(gathering.title, style: theme.textTheme.titleLarge),

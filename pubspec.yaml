@@ -65,12 +65,6 @@ dev_dependencies:
 # The following section is specific to Flutter packages.
 flutter:
   assets:
-    - lib/data/places.json
-    - lib/data/invitations.json
-    - lib/data/notification.json
-    - lib/data/gatherings.json
-    - lib/data/attendance.json
-    - lib/data/users.json
     - assets/images/background.png
 
   # The following line ensures that the Material Icons font is

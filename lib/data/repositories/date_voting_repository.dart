@@ -1,6 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-
 import '../../models/gathering_model.dart';
 import '../../models/vote_model.dart';
 import 'date_voting_result.dart';

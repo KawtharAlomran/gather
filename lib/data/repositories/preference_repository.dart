@@ -1,8 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-
 import '../../models/preference_model.dart';
 import '../../models/gathering_model.dart';
-
 import 'package:firebase_auth/firebase_auth.dart';
 
 abstract class PreferenceRepository {
@@ -59,13 +57,20 @@ class FirebasePreferenceRepository implements PreferenceRepository {
   ) async {
     final locations = <Map<String, double>>[];
 
-    for (final userId in participantIds) {
-      final doc = await (gatheringId == null
-          ? _firestore.collection('preferences').doc(userId)
-          : _firestore.collection('preferences').doc('${gatheringId}_$userId')).get();
+    final Iterable<Map<String, dynamic>?> records;
+    if (gatheringId != null) {
+      final snapshot = await _firestore.collection('preferences')
+          .where('gatheringId', isEqualTo: gatheringId).get();
+      records = snapshot.docs.map((doc) => doc.data())
+          .where((data) => participantIds.contains(data['userId']));
+    } else {
+      records = await Future.wait(participantIds.map((userId) async {
+        final doc = await _firestore.collection('preferences').doc(userId).get();
+        return doc.data();
+      }));
+    }
 
-      final data = doc.data();
-
+    for (final data in records) {
       if (data == null ||
           data['isCompleted'] != true ||
           data['latitude'] == null ||
@@ -104,15 +109,14 @@ Future<List<DateOptionModel>> loadDateOptions(GatheringModel gathering) async {
   }
   final start = formatGatheringDate(gathering.startDate);
   final end = formatGatheringDate(gathering.endDate);
-  final records = await Future.wait(
-    gathering.participantIds.toSet().map((id) async {
-      final snapshot = await firestore.collection('preferences')
-          .doc('${gathering.id}_$id').get();
-      return snapshot.data();
-    }),
-  );
+  final snapshot = await firestore.collection('preferences')
+      .where('gatheringId', isEqualTo: gathering.id)
+      .get();
+  final records = snapshot.docs
+      .map((doc) => doc.data())
+      .where((data) => gathering.participantIds.contains(data['userId']) &&
+          data['isCompleted'] == true);
   for (final data in records) {
-    if (data == null) continue;
     final times = data['times'] as Map? ?? const {};
     for (final raw in (data['dates'] as List? ?? const [])) {
       if (raw is! String) continue;

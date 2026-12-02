@@ -20,7 +20,15 @@ class _BottomNavigationState extends State<BottomNavigation> {
   int selectedIndex = 1;
 
   void _selectTab(int index) {
-    setState(() => selectedIndex = index);
+    if (index == selectedIndex) {
+      navigatorKeys[index]
+          .currentState
+          ?.popUntil((route) => route.isFirst);
+    } else {
+      setState(() {
+        selectedIndex = index;
+      });
+    }
   }
 
   final List<GlobalKey<NavigatorState>> navigatorKeys = [

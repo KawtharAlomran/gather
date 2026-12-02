@@ -1,6 +1,4 @@
-
 import 'package:flutter/material.dart';
-
 import '../models/notification_model.dart';
 import '../data/repositories/notification_repository.dart';
 import '../shared_widgets/app_card.dart';
