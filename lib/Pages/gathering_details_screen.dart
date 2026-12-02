@@ -258,7 +258,6 @@ class _CreatorGatheringPageState extends State<CreatorGatheringPage> {
         await _voteRepository.deleteVote(
           gatheringId: widget.gathering.id,
           userId: user.uid,
-          targetId:'',
           targetType: 'datetime',
         );
       } else {

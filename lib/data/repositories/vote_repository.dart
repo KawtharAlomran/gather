@@ -115,11 +115,13 @@ class VoteRepository {
   Future<void> deleteVote({
     required String gatheringId,
     required String userId,
-    required String targetId,
+    String? targetId,
     required String targetType,
   }) async {
-    final voteId =
-        '${gatheringId}_${userId}_${targetType}_$targetId';
+    final voteId = targetId == null
+      ? '${gatheringId}_${userId}_$targetType'
+      : '${gatheringId}_${userId}_${targetType}_$targetId';
+
 
     await _firestore.runTransaction((transaction) async {
       await _checkVotingAccess(

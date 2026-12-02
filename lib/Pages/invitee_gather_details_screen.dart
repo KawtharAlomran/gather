@@ -219,7 +219,6 @@ class _InviteeGatheringPageState extends State<InviteeGatheringPage> {
         await _repository.deleteVote(
           gatheringId: widget.gathering.id,
           userId: user.uid,
-          targetId: '',
           targetType: 'datetime',
         );
       } else {
