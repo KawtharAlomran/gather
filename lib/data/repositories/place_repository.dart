@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-
 import '../../models/place_model.dart';
 
 abstract class PlaceRepository {

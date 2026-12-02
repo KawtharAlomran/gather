@@ -1,9 +1,5 @@
-// import 'dart:convert';
-// import 'package:flutter/services.dart';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-
 import '../../models/gathering_model.dart';
 
 // Remove the current user from a gathering in Firebase.

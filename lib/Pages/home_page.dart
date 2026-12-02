@@ -1,15 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-
 import 'NotificationPage.dart';
 import 'create_gathering_screen.dart';
-
 import '../data/repositories/gathering_details_repository.dart';
 import '../models/gathering_model.dart';
 import '../Navigation/gathering_navigation.dart';
 import '../Navigation/BottomNavigation.dart';
-
 import '../shared_widgets/app_button.dart';
 import '../shared_widgets/app_card.dart';
 import '../shared_widgets/app_message.dart';

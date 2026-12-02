@@ -5,19 +5,14 @@ import '../data/repositories/date_voting_result.dart';
 
 import 'dart:async';
 import 'time_preference_screen.dart';
-
 import 'package:flutter/material.dart';
-
 import '../data/repositories/date_voting_repository.dart';
 import '../shared_widgets/selected_date_time_card.dart';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-
 import '../models/vote_model.dart';
 import '../data/repositories/vote_repository.dart';
 import '../data/repositories/preference_repository.dart';
-
 import '../models/gathering_model.dart';
 import '../shared_widgets/app_button.dart';
 import '../shared_widgets/app_card.dart';
