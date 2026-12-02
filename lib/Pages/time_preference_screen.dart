@@ -5,8 +5,6 @@ import 'package:gather/shared_widgets/app_button.dart';
 import 'package:gather/shared_widgets/app_card.dart';
 import 'package:gather/models/gathering_model.dart';
 import '../data/repositories/preference_repository.dart';
-import '../models/preference_model.dart';
-import '../models/gathering_model.dart';
 
 class TimePreferenceScreen extends StatefulWidget {
   final Gathering gathering;

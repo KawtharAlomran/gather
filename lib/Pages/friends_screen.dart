@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../shared_widgets/app_dialog.dart';
 import '../shared_widgets/app_button.dart';
 import '../shared_widgets/app_card.dart';

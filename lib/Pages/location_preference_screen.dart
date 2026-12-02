@@ -3,9 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
-
 import 'package:gather/Pages/home_page.dart';
-import 'package:gather/Pages/time_preference_screen.dart';
 import 'package:gather/data/repositories/preference_repository.dart';
 import 'package:gather/models/preference_model.dart';
 import 'package:gather/shared_widgets/app_button.dart';

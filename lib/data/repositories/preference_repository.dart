@@ -1,8 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-
 import '../../models/preference_model.dart';
 import '../../models/gathering_model.dart';
-
 import 'package:firebase_auth/firebase_auth.dart';
 
 abstract class PreferenceRepository {

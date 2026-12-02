@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-
 import 'dart:async';
-
 import '../theme/app_theme.dart';
 
 enum MessageType { success, error }

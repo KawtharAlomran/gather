@@ -3,7 +3,6 @@
 // and opens the corresponding page based on their role.
 
 import 'package:flutter/material.dart';
-
 import '../models/gathering_model.dart';
 import '../Pages/gathering_details_screen.dart' show CreatorGatheringPage;
 import '../Pages/invitee_gather_details_screen.dart';

@@ -1,8 +1,6 @@
-
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart'
     as firebase_auth;
-
 import '../models/user_model.dart';
 import '../data/repositories/user_repository.dart';
 

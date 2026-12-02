@@ -1,16 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
-
 import '../models/user_model.dart';
-
 import '../data/repositories/user_repository.dart';
 import '../data/repositories/gather_repository.dart';
 import '../shared_widgets/app_button.dart';
 import '../shared_widgets/app_message.dart';
 import '../theme/app_theme.dart';
-
 import 'time_preference_screen.dart';
-
 import '../shared_widgets/email_invite_widget.dart';
 
 class CreateGathering extends StatefulWidget {
