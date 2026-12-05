@@ -128,11 +128,28 @@ class _LoginPageState extends State<LoginPage> {
             ),
             ElevatedButton(
               onPressed: () {
-                Navigator.pop(
-                  dialogContext,
-                  emailController.text,
-                );
-              },
+                  final enteredEmail = emailController.text.trim();
+
+                  if (enteredEmail.isEmpty) {
+                    AppMessage.show(
+                      dialogContext,
+                      message: 'Please enter your email address.',
+                      type: MessageType.error,
+                    );
+                    return;
+                  }
+
+                  if (!enteredEmail.contains('@')) {
+                    AppMessage.show(
+                      dialogContext,
+                      message: 'Please enter a valid email address.',
+                      type: MessageType.error,
+                    );
+                    return;
+                  }
+
+                  Navigator.pop(dialogContext, enteredEmail);
+                },
               child: const Text('Send'),
             ),
           ],
@@ -145,7 +162,26 @@ class _LoginPageState extends State<LoginPage> {
     if (email == null || email.trim().isEmpty) return;
 
     try {
-      await _userRepository.sendPasswordResetEmail(email);
+      final enteredEmail = email.trim().toLowerCase();
+
+      final users = await _userRepository.getUsers();
+
+      final emailExists = users.any(
+        (user) => user.email.trim().toLowerCase() == enteredEmail,
+      );
+
+      if (!emailExists) {
+        if (!mounted) return;
+
+        AppMessage.show(
+          context,
+          message: 'No account found with this email. Please create a new account.',
+          type: MessageType.error,
+        );
+        return;
+      }
+
+      await _userRepository.sendPasswordResetEmail(enteredEmail);
 
       if (!mounted) return;
 
@@ -155,6 +191,7 @@ class _LoginPageState extends State<LoginPage> {
         type: MessageType.success,
       );
     } catch (error) {
+        debugPrint('Forgot password error: $error');
       if (!mounted) return;
 
       AppMessage.show(
