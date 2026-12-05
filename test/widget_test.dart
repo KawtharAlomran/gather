@@ -13,7 +13,9 @@ void main() {
   testWidgets('shows the login screen', (WidgetTester tester) async {
     await tester.pumpWidget(const MyApp());
 
-    expect(find.text('Login'), findsNWidgets(2));
-    expect(find.text('Sign Up'), findsOneWidget);
+    expect(find.text('Welcome Back to'), findsOneWidget);
+    expect(find.text('Gather!'), findsOneWidget);
+    expect(find.text('Log in'), findsOneWidget);
+    expect(find.text('Sign up'), findsOneWidget);
   });
 }
