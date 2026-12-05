@@ -6,6 +6,26 @@ Gather is a Flutter mobile application that helps users plan group gatherings in
 
 Planning a group gathering can be difficult because people may have different schedules, locations, preferences, and budgets. Gather provides a shared application where users can create gatherings, invite others, share their preferences, and participate in group decisions.
 
+## Final Features and Status
+
+The **Essential/Optional** labels below are a proposed classification; confirm them against the team's approved scope. “Implemented” describes functionality represented in the current project work, not a claim that every end-to-end test has passed.
+
+| Feature | Scope | Current status |
+|---|---|---|
+| Email/password sign-up, login, password reset | Essential | Implemented |
+| Create gatherings (title, date range, budget, activities) | Essential | Implemented |
+| Invite registered users by email or friends list | Essential | Implemented |
+| Accept/decline invitations and manage participants | Essential | Implemented |
+| Collect date/time and location preferences | Essential | Implemented; verify complete flow |
+| Date voting and organizer finalization | Essential | Implemented; regression testing needed |
+| Place recommendations, voting, and finalization | Essential | Implemented; regression testing needed |
+| Home page, gathering details, final plan | Essential | Implemented |
+| Add/remove friends | Optional | Implemented |
+| Profile settings | Optional | Implemented |
+| In-app invitation and voting notifications | Optional | Implemented/in integration; verify each event |
+| Push notifications when app is closed | Optional | Not supported |
+| Invite by shareable link | Optional | Not supported in current flow |
+
 ## Setup/Run Steps
 1. Clone the repository:
 git clone https://github.com/KawtharAlomran/gather.git
@@ -20,175 +40,125 @@ flutter run
 - Email: nour@example.com
 - Password: gather123
 
+
 ### Firebase configuration:   
     The application is connected to Firebase Authentication and Cloud Firestore through the generated `firebase_options.dart` configuration. No Firebase service-account keys or private credentials are included in the repository. A dedicated test account is provided above for demonstration purposes.
 
-## Implemented Phase 3 features
 
-- User registration, login, and password reset.
-- Creating and managing gatherings.
-- Searching for users and sending invitations.
-- Accepting and declining invitations.
-- Adding and removing friends.
-- Collecting participants' locations, preferences, and activities.
-- Date and place voting.
-- Finalizing gathering dates and places.
-- Displaying gathering participants and final plans.
-- Managing user profiles.
-- Viewing, reading, and deleting in-app notifications.
-
-## Packages and purpose
-
-The following packages are included in the Flutter project.
- 
-### Dependencies
- 
 ## Packages and Purpose
 
-| Package | Purpose |
-|---|---|
-| `flutter` | Builds the mobile application and provides UI components. |
-| `crypto` | Provides cryptographic hashing functions. |
-| `table_calendar` | Provides interactive calendar components for date selection. |
-| `cupertino_icons` | Provides iOS-style icons. |
-| `flutter_map` | Displays interactive maps. |
-| `latlong2` | Handles geographical coordinates and distance calculations. |
-| `geocoding` | Converts addresses into coordinates and vice versa. |
-| `geolocator` | Retrieves device location and manages location permissions. |
-| `firebase_core` | Initializes Firebase services. |
-| `firebase_auth` | Handles user registration, login, and authentication. |
-| `cloud_firestore` | Stores, retrieves, and updates application data. |
-| `firebase_storage` | Provides cloud storage for files and images. |
-| `cloud_functions` | Enables communication with Firebase Cloud Functions. |
-| `http` | Handles HTTP requests to external APIs. |
-| `url_launcher` | Opens external URLs and supported applications. |
-
-### Development Dependencies
+Packages listed below are declared in `pubspec.yaml`. A declared dependency is not necessarily used in every build or feature.
 
 | Package | Purpose |
 |---|---|
-| `flutter_test` | Provides tools for testing Flutter applications. |
-| `flutter_lints` | Provides recommended Dart and Flutter coding standards. |
+| `flutter` | Application UI and framework |
+| `firebase_core` | Firebase initialization |
+| `firebase_auth` | Authentication and account management |
+| `cloud_firestore` | Persistent application data and live listeners |
+| `firebase_storage` | Firebase file storage integration (confirm active use) |
+| `cloud_functions` | Cloud Functions client integration (confirm active use; not required for current in-app notifications) |
+| `table_calendar` | Date/calendar interface |
+| `flutter_map` | Interactive maps |
+| `latlong2` | Geographic coordinates and distance utilities |
+| `geocoding` | Address-to-coordinate conversion and reverse geocoding |
+| `geolocator` | Device location and permissions |
+| `http` | HTTP calls to external services, including map/place lookup |
+| `url_launcher` | Open external links |
+| `crypto` | Cryptographic hashing utilities |
+| `cupertino_icons` | Cupertino-style icons |
+| `flutter_test` (dev) | Flutter automated testing |
+| `flutter_lints` (dev) | Static analysis lint recommendations |
 
-### Built-in Dart and Flutter Libraries
- 
-| Library | Purpose |
+
+ ## Data Source, Persistence, and State Management
+
+Gather uses **Firebase Authentication** for account registration and identity (UID) and **Cloud Firestore** as its active persistent data source, replacing the local JSON mock data used in earlier development. Data is stored across sessions and shared between authorized users.
+
+| Firestore location | Data |
 |---|---|
-| `flutter/material.dart` | Provides Material Design widgets and navigation. |
-| `flutter/services.dart` | Supports clipboard operations and loading local assets. |
-| `dart:convert` | Encodes and decodes JSON data. |
-| `dart:async` | Supports asynchronous operations and timers. |
-| `dart:math` | Provides random number generation for temporary invitation links. |
+| `users` | Private user profiles, settings, and friend IDs |
+| `user_directory` | Searchable user display names and email addresses |
+| `gatherings` | Gathering details, participants, planning state, and finalized results |
+| `invitations` | Sender, recipient, gathering reference, and invitation status |
+| `votes` | Date/time and place votes |
+| `preferences` and gathering preference subcollections | User and gathering-specific planning preferences |
+| `gatherings/{id}/places` | Gathering-specific place options |
+| `notifications` | In-app notifications and read state |
 
-## Data Source
+The app uses the **Repository Pattern** to separate Firebase operations from Flutter screens. Firestore transactions and batch writes coordinate multi-document updates, and Security Rules govern access. Local UI state uses `StatefulWidget`/`setState()`; asynchronous data uses `FutureBuilder` and `StreamBuilder`, with `ValueNotifier` for selected shared notification state. 
 
-Gather uses Firebase Authentication and Cloud Firestore as its backend. 
 
-**Firebase Authentication** handles account registration, login, password resets, and unique user IDs (UIDs). These UIDs link authenticated users to their Firestore records.
+## Screenshots
 
-**Cloud Firestore** stores the application's data in collections:
+Add representative screenshots from the **final tested build** to `screenshots/` and commit the image files. Replace the placeholders below with actual screenshots; no images are included yet.
 
-- **`users`:** Private user profiles, names, email addresses, account settings, and saved friend IDs.
-- **`user_directory`:** Searchable names and email addresses used to find registered users for invitations and friends lists.
-- **`gatherings`:** Gathering titles, organizers, participant IDs, budgets, activities, date ranges, planning status, and finalized voting results.
-- **`invitations`:** Inviter and invitee IDs, related gathering IDs, invitation details, and statuses such as pending, accepted, and declined.
-- **`preferences`:** User planning preferences, including availability and location-related choices. Some gathering-specific preferences are stored in subcollections.
-- **`votes`:** Votes cast by participants for date/time options and places.
-- **`notifications`:** In-app invitation and voting notifications, including each recipient and read status.
+| Screen | Screenshot to add |
+|---|---|
+| Login  | `screenshots/login.png` |
+|  Sign Up | `screenshots/signU.png` |
+| Home | `screenshots/home.png` |
+| Create Gathering | `screenshots/create-gathering.png` |
+| Invitations | `screenshots/invitations.png` |
+| Date Voting | `screenshots/date-voting.png` |
+| Place Voting | `screenshots/place-voting.png` |
+| Notifications | `screenshots/notifications.png` |
+| Final Gathering Plan | `screenshots/final-plan.png` |
 
-## known issues
-- Email search currently requires entering a complete email address.
-- Notifications are available inside the application only; push notifications are not implemented.
 
-## AI-use disclosure
-AI tools were used as supplementary support during the development of this project. They assisted with explaining Flutter concepts, suggesting code structure, identifying and resolving minor errors. All generated suggestions were reviewed, adapted, tested, and integrated by the team. The team remains responsible for the final implementation and submitted work.
+## Testing
 
-## Project Structure
+### Automated checks
 
-```text
-gather/
-├── .dart_tool/
-├── android/
-├── assets/
-│   └── images/
-│       └── background.png
-├── build/
-├── ios/
-├── lib/
-│   ├── data/
-│   │   ├── repositories/
-│   │   │   ├── attendance_repository.dart
-│   │   │   ├── gather_repository.dart
-│   │   │   ├── gathering_details_repository.dart
-│   │   │   ├── invitation_repository.dart
-│   │   │   ├── place_repository.dart
-│   │   │   ├── preference_repository.dart
-│   │   │   └── user_repository.dart
-│   │   ├── attendance.json
-│   │   ├── gatherings.json
-│   │   ├── invitations.json
-│   │   ├── notification.json
-│   │   ├── places.json
-│   │   └── users.json
-│   ├── models/
-│   │   ├── attendee_model.dart
-│   │   ├── gathering_model.dart
-│   │   ├── invitation_model.dart
-│   │   ├── notification_model.dart
-│   │   ├── place_model.dart
-│   │   ├── preference_model.dart
-│   │   ├── user_model.dart
-│   │   └── vote_model.dart
-│   ├── Navigation/
-│   │   ├── BottomNavigation.dart
-│   │   └── gathering_navigation.dart
-│   ├── Pages/
-│   │   ├── confirmed_gather_page.dart
-│   │   ├── create_gathering_screen.dart
-│   │   ├── friends_screen.dart
-│   │   ├── gathering_details_screen.dart
-│   │   ├── home_page.dart
-│   │   ├── InvitationPage.dart
-│   │   ├── invitee_gather_details_screen.dart
-│   │   ├── language_screen.dart
-│   │   ├── location_preference_screen.dart
-│   │   ├── login_screen.dart
-│   │   ├── NotificationPage.dart
-│   │   ├── place_voting_screen.dart
-│   │   ├── profile_screen.dart
-│   │   ├── signup_page.dart
-│   │   └── time_preference_screen.dart
-│   ├── shared_widgets/
-│   │   ├── app_button.dart
-│   │   ├── app_card.dart
-│   │   ├── app_dialog.dart
-│   │   ├── app_message.dart
-│   │   ├── app_search_field.dart
-│   │   ├── app_text_field.dart
-│   │   ├── email_invite_widget.dart
-│   │   ├── friends_invite_widget.dart
-│   │   ├── gathering_detail_widgets.dart
-│   │   ├── gathering_vote_selection.dart
-│   │   ├── invite_method_tabs.dart
-│   │   └── link_invite_widget.dart
-│   ├── states/
-│   │   └── notification_read_state.dart
-│   ├── theme/
-│   │   └── app_theme.dart
-│   └── main.dart
-├── linux/
-├── macos/
-├── test/
-│   └── widget_test.dart
-├── web/
-├── windows/
-├── .flutter-plugins-dependencies
-├── .gitignore
-├── .metadata
-├── pubspec.yaml
-└── README.md
+From the project root:
+
+```bash
+flutter pub get
+flutter analyze
+flutter test
 ```
 
-## Technologies
-- Flutter
-- Dart
+### Manual main user flow
+
+1. Create or sign in to **Account A** and **Account B**.
+2. With Account A, create a gathering with dates, budget, and activities.
+3. Invite Account B using its registered email or the friends list.
+4. With Account B, open Invitations and accept; confirm the gathering appears and attendance updates.
+5. Enter planning preferences and cast date votes using the participating accounts.
+6. With the organizer account, end date voting; verify the selected date and in-app voting notifications.
+7. Open place voting, cast place votes, and finalize the winning place.
+8. Verify the confirmed gathering details and place-voting notification.
+9. Open Notifications, mark an item as read, and delete an item; verify the list updates.
+10. Repeat with a declined invitation and check that unauthorized users cannot access or modify other users' data.
+
+
+## Known Limitations / Unsupported Cases
+
+- Email lookup currently requires a complete registered email; prefix suggestions are not supported.
+- Notifications are **in-app only**; push alerts when the app is closed are not supported.
+- Shareable-link invitations are not part of the current flow.
+- Voting finalization, multi-document writes, and Firestore Security Rules need regression and authorization testing, especially with many participants.
+- Network connectivity and configured Firebase services are required for live operations.
+
+## Team Contributions and Evidence
+
+| Team member | Verified contribution | Evidence (commit / PR / issue / test record) |
+|---|---|---|
+| KAWTHAR ALOMRAN | Responsible for user_model.dart and notification_model.dart. Finalized the Login, Sign Up, Profile, Friends, Add Friend, and Delete Friend and connected their user-related functionality to Firebase.  | GitHub Commits|
+| MANAR AL ABBAS | Responsible for gathering_model.dart and preference_model.dart. Finalized the Home, Gathering Details, Confirm Gathering Details, Leave Menu, and Notification and connected their data flow to Firebase.| GitHub Commits|
+| NABA AL ANTAIF | Responsible for place_model.dart and vote_model.dart. Finalized the Create Gathering, Availability, Preferences, and Place Voting screens and connected their data flow to Firebase. |GitHub Commits |
+| NOUR AL SULAIS | Responsible for invitation_model.dart and attendee_model.dart. Finalized the Invitations, Create Gathering Activities and notifications screens and connected their data flow to Firebase. | GitHub Commits| | |
+
+
+## Sources, Assets, and Licenses
+
+- **Flutter / Dart:** [Flutter](https://flutter.dev/) and [Dart](https://dart.dev/) — see their official licenses.
+- **Firebase:** [Firebase documentation](https://firebase.google.com/docs) — service and SDK terms apply.
+- **Map data / place search:** If OpenStreetMap data is displayed, attribute **© OpenStreetMap contributors** and 
+- **Icons:** Flutter Material/Cupertino icon resources are used; consult the corresponding package and asset licenses.
+- **Background image:** `assets/images/background.png` — **[insert creator/source URL and license or confirm original team-owned artwork]**.
+
+Do not claim external assets are original or freely licensed until their provenance has been checked.
+
+## AI-Use Disclosure
+
+AI tools, including ChatGPT, were used as supplementary development support for explaining Flutter/Firebase concepts, suggesting code structure, debugging, and drafting documentation. The team reviewed and adapted AI suggestions and remains responsible for validating, testing, and submitting the final work. This statement should be checked against the team's actual AI usage and any institution-specific disclosure requirements.
