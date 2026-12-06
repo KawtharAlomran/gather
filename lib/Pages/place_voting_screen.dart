@@ -132,6 +132,30 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
             } catch (error) {
               debugPrint('First map server failed: $error');
 
+            try {
+              appPlaces = await searchRepository.searchNearbyPlaces(
+                latitude: center['latitude']!,
+                longitude: center['longitude']!,
+                activityTypes: activityTypes,
+              );
+
+              // Use the backup server if the first server returns no places.
+              if (appPlaces.isEmpty) {
+                debugPrint(
+                  'No places returned from the first server. '
+                  'Trying the backup server.',
+                );
+
+                appPlaces =
+                    await searchRepository.searchNearbyPlacesFromBackup(
+                  latitude: center['latitude']!,
+                  longitude: center['longitude']!,
+                  activityTypes: activityTypes,
+                );
+              }
+            } catch (error) {
+              debugPrint('First map server failed: $error');
+
               try {
                 appPlaces =
                     await searchRepository.searchNearbyPlacesFromBackup(
@@ -140,13 +164,12 @@ class _PlaceVotingScreenState extends State<PlaceVotingScreen> {
                   activityTypes: activityTypes,
                 );
               } catch (backupError) {
-                debugPrint(
-                  'Backup map server failed: $backupError',
-                );
+                debugPrint('Backup map server failed: $backupError');
 
                 // Continue with suggested places.
                 appPlaces = [];
               }
+            }
             }
           }
         }
