@@ -93,9 +93,7 @@ Gather uses **Firebase Authentication** for account registration and identity (U
 
 ### State-management approach
 
-Gather uses Flutter’s built-in state-management mechanisms. StatefulWidget and setState manage local screen state, such as selected dates, form values, loading indicators, and error messages.
- Shared persistent data is stored in Cloud Firestore. Firestore snapshot listeners and StreamBuilder update the relevant interfaces when gatherings, invitations, votes, preferences, or notifications change. Some screens also reload data after an operation or navigation result.
-The notification badge uses a shared ValueNotifier<Set < String> in NotificationReadState. A ValueListenableBuilder updates the badge when the unread notification state changes.
+Gather uses Flutter’s built-in state-management mechanisms. StatefulWidget and setState manage local screen state, such as selected dates, time periods, form values, loading indicators, and error messages. When users change a selection or an operation finishes, `setState` updates the relevant interface. TextEditingController manages text-field values, while Form and GlobalKey<FormState> support form validation. Shared application data, such as gatherings, invitations, and votes, is stored in Firebase Firestore and retrieved through repositories. Firestore streams and StreamBuilder update the screens that listen for data changes.
 
 
 
@@ -105,7 +103,6 @@ Gather uses Cloud Firestore for persistent cloud-based data storage. User profil
 Firebase Authentication maintains user authentication sessions, allowing users to stay signed in across application restarts.
 Firestore also supports real-time data synchronization, ensuring that changes to gatherings, participants, and notifications are reflected in the application.
 
- 
 
 
 ## Screenshots
